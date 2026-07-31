@@ -1,0 +1,196 @@
+import crypto from "node:crypto";
+import { FieldValue, Timestamp } from "firebase-admin/firestore";
+import { HttpsError, onCall, type CallableRequest } from "firebase-functions/v2/https";
+import { db, email, hashToken, integer, rateLimit, requireGuest, text } from "./shared";
+
+type GiftRequest = {
+  itemId?: unknown;
+  name?: unknown;
+  email?: unknown;
+  message?: unknown;
+  quantity?: unknown;
+};
+
+export function statusFor(
+  wanted: number,
+  reserved: number,
+  purchased: number,
+): "available" | "reserved" | "purchased" {
+  if (purchased >= wanted) return "purchased";
+  if (reserved + purchased >= wanted) return "reserved";
+  return "available";
+}
+
+async function claimGift(request: CallableRequest<GiftRequest>, purchased: boolean) {
+  await rateLimit(request, purchased ? "purchase" : "reserve", 20, 15 * 60_000);
+  const itemId = text(request.data.itemId, "Gift", 120, true);
+  const giverName = text(request.data.name, "Name", 80, true);
+  const giverEmail = email(request.data.email);
+  const message = text(request.data.message, "Message", 500);
+  const quantity = integer(request.data.quantity ?? 1, "Quantity", 1, 10);
+  const itemRef = db.collection("registry_items").doc(itemId);
+  const reservationRef = db.collection("gift_reservations").doc();
+  const token = crypto.randomBytes(32).toString("base64url");
+  const reservedUntil = Timestamp.fromMillis(Date.now() + 7 * 864e5);
+
+  await db.runTransaction(async (transaction) => {
+    const itemSnapshot = await transaction.get(itemRef);
+    if (!itemSnapshot.exists) throw new HttpsError("not-found", "Gift not found.");
+    const item = itemSnapshot.data()!;
+    const wanted = Number(item.quantityWanted ?? 1);
+    const reserved = Number(item.quantityReserved ?? 0);
+    const alreadyPurchased = Number(item.quantityPurchased ?? 0);
+    if (wanted - reserved - alreadyPurchased < quantity) {
+      throw new HttpsError("failed-precondition", "That gift was just claimed.");
+    }
+    const nextReserved = reserved + (purchased ? 0 : quantity);
+    const nextPurchased = alreadyPurchased + (purchased ? quantity : 0);
+    transaction.update(itemRef, {
+      quantityReserved: nextReserved,
+      quantityPurchased: nextPurchased,
+      status: statusFor(wanted, nextReserved, nextPurchased),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    transaction.set(reservationRef, {
+      itemId,
+      giverName,
+      giverEmail,
+      message,
+      quantity,
+      status: purchased ? "purchased" : "reserved",
+      tokenHash: hashToken(token),
+      reservedUntil: purchased ? null : reservedUntil,
+      purchasedAt: purchased ? FieldValue.serverTimestamp() : null,
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+  });
+
+  return { token, reservedUntil: purchased ? undefined : reservedUntil.toDate().toISOString() };
+}
+
+export const reserveGift = onCall((request) => claimGift(request, false));
+export const purchaseGiftDirectly = onCall((request) => claimGift(request, true));
+
+async function manageReservation(
+  request: CallableRequest<{ token?: unknown }>,
+  purchase: boolean,
+): Promise<void> {
+  await rateLimit(request, purchase ? "manage-purchase" : "manage-release", 30, 15 * 60_000);
+  const token = text(request.data.token, "Token", 200, true);
+  const snapshot = await db
+    .collection("gift_reservations")
+    .where("tokenHash", "==", hashToken(token))
+    .limit(1)
+    .get();
+  if (snapshot.empty)
+    throw new HttpsError("not-found", "That management link is no longer active.");
+  const reservationRef = snapshot.docs[0].ref;
+
+  await db.runTransaction(async (transaction) => {
+    const reservationSnapshot = await transaction.get(reservationRef);
+    const reservation = reservationSnapshot.data();
+    if (!reservation || reservation.status !== "reserved") {
+      throw new HttpsError("failed-precondition", "That reservation has already been handled.");
+    }
+    const itemRef = db.collection("registry_items").doc(String(reservation.itemId));
+    const itemSnapshot = await transaction.get(itemRef);
+    if (!itemSnapshot.exists) throw new HttpsError("not-found", "Gift not found.");
+    const item = itemSnapshot.data()!;
+    const quantity = Number(reservation.quantity ?? 1);
+    const wanted = Number(item.quantityWanted ?? 1);
+    const reserved = Math.max(0, Number(item.quantityReserved ?? 0) - quantity);
+    const purchased = Number(item.quantityPurchased ?? 0) + (purchase ? quantity : 0);
+    transaction.update(itemRef, {
+      quantityReserved: reserved,
+      quantityPurchased: purchased,
+      status: statusFor(wanted, reserved, purchased),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    transaction.update(reservationRef, {
+      status: purchase ? "purchased" : "cancelled",
+      purchasedAt: purchase ? FieldValue.serverTimestamp() : null,
+      tokenHash: FieldValue.delete(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+  });
+}
+
+export const markReservationPurchased = onCall((request) => manageReservation(request, true));
+export const releaseReservation = onCall((request) => manageReservation(request, false));
+
+export const claimFavor = onCall(async (request) => {
+  await rateLimit(request, "favor", 12, 15 * 60_000);
+  const favorId = text(request.data.favorId, "Favor", 120, true);
+  const giverName = text(request.data.name, "Name", 80, true);
+  const giverEmail = email(request.data.email);
+  const note = text(request.data.message, "Message", 500);
+  const favorRef = db.collection("favors").doc(favorId);
+  const claimRef = db.collection("favor_claims").doc();
+  await db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(favorRef);
+    if (!snapshot.exists || snapshot.data()?.status !== "open") {
+      throw new HttpsError("failed-precondition", "That favor has already been claimed.");
+    }
+    transaction.update(favorRef, { status: "claimed", updatedAt: FieldValue.serverTimestamp() });
+    transaction.set(claimRef, {
+      favorId,
+      giverName,
+      giverEmail,
+      note,
+      status: "claimed",
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+  });
+});
+
+export const submitRsvp = onCall(async (request) => {
+  requireGuest(request);
+  await rateLimit(request, "rsvp", 10, 30 * 60_000);
+  const attending = request.data.attending;
+  if (typeof attending !== "boolean")
+    throw new HttpsError("invalid-argument", "Choose whether you can attend.");
+  await db.collection("rsvps").add({
+    name: text(request.data.name, "Name", 80, true),
+    email: email(request.data.email, true),
+    phone: text(request.data.phone, "Phone", 40),
+    attending,
+    guestCount: attending ? integer(request.data.guestCount ?? 0, "Guest count", 0, 6) : 0,
+    dietary: text(request.data.dietary, "Dietary note", 300),
+    note: text(request.data.note, "Note", 500),
+    createdAt: FieldValue.serverTimestamp(),
+  });
+});
+
+export const addGuestbookNote = onCall(async (request) => {
+  requireGuest(request);
+  await rateLimit(request, "guestbook", 8, 30 * 60_000);
+  await db.collection("notes").add({
+    name: text(request.data.name, "Name", 80, true),
+    body: text(request.data.body, "Note", 500, true),
+    createdAt: FieldValue.serverTimestamp(),
+  });
+});
+
+export const recordAddressView = onCall(async (request) => {
+  requireGuest(request);
+  await rateLimit(request, "address", 12, 30 * 60_000);
+  const giverName = text(request.data.name, "Name", 80, true);
+  const giverEmail = email(request.data.email);
+  const addressSnapshot = await db.collection("private").doc("address").get();
+  if (!addressSnapshot.exists)
+    throw new HttpsError("not-found", "The shipping address has not been configured.");
+  await db.collection("address_access_logs").add({
+    giverName,
+    giverEmail,
+    viewedAt: FieldValue.serverTimestamp(),
+  });
+  const address = addressSnapshot.data()!;
+  return {
+    recipient: text(address.recipient, "Recipient", 120),
+    lines: Array.isArray(address.lines)
+      ? address.lines.map((line) => text(line, "Address line", 160)).slice(0, 4)
+      : [],
+  };
+});

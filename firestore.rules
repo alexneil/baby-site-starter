@@ -1,0 +1,33 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function guest() {
+      return signedIn() && (request.auth.token.guest == true || request.auth.token.admin == true);
+    }
+    function admin() { return signedIn() && request.auth.token.admin == true; }
+
+    // Intentionally public catalog and presentation data. All browser writes
+    // are blocked; guest mutations use validated callable functions.
+    match /config/public { allow read: if true; allow write: if admin(); }
+    match /registry_items/{id} { allow read: if true; allow write: if admin(); }
+    match /cash_funds/{id} { allow read: if true; allow write: if admin(); }
+    match /favors/{id} { allow read: if true; allow write: if admin(); }
+
+    // Family content appears only after the shared-word gate.
+    match /config/family { allow read: if guest(); allow write: if admin(); }
+    match /milestones/{id} { allow read: if guest(); allow write: if admin(); }
+    match /notes/{id} { allow read: if guest(); allow write: if admin(); }
+
+    // PII and operational records are admin-only. Cloud Functions write these
+    // with the Admin SDK and therefore bypass client rules.
+    match /gift_reservations/{id} { allow read, write: if admin(); }
+    match /favor_claims/{id} { allow read, write: if admin(); }
+    match /rsvps/{id} { allow read, write: if admin(); }
+    match /private/{id} { allow read, write: if admin(); }
+    match /address_access_logs/{id} { allow read, write: if admin(); }
+    match /rate_limits/{id} { allow read, write: if false; }
+    match /email_events/{id} { allow read, write: if false; }
+  }
+}

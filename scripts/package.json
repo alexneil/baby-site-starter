@@ -1,0 +1,8 @@
+{
+  "name": "baby-site-starter-admin-scripts",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "firebase-admin": "^13.4.0"
+  }
+}
