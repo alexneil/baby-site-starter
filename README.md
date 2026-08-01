@@ -1,12 +1,12 @@
 # Baby Site Starter
 
-A privacy-minded, open-source family website with an alpine visual system, universal registry, shower RSVP, guestbook, and private admin dashboard.
+A privacy minded, open source family website with an alpine visual system, universal registry, shower RSVP, guestbook, and private admin dashboard.
 
 > This repository contains only fictional content. The hosted demo stores interactions in your browser and never sends email or collects shared personal data.
 
 ## Why this exists
 
-Most event templates stop at presentation. Baby Site Starter includes the operational pieces a family actually needs: duplicate-safe gift reservations, quantity-aware registry status, private RSVP and giver records, a shared-word guest gate, admin-managed content, expiring reservations, and email confirmations.
+Built for a personal baby website. Baby Site Starter includes: duplicate safe gift reservations, quantity aware registry status, private RSVP and giver records, a shared-word (password) guest gate, admin managed content, expiring reservations, and email confirmations.
 
 The project deliberately separates three layers:
 
