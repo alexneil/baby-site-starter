@@ -42,6 +42,7 @@ export const DEFAULT_CONFIG: SiteConfig = {
 
 export const DEMO_STATE: AppState = {
   ready: true,
+  configReady: true,
   mode: "demo",
   role: "admin",
   config: DEFAULT_CONFIG,

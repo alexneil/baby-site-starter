@@ -144,6 +144,8 @@ export interface Address {
 
 export interface AppState {
   ready: boolean;
+  /** True once every config document this visitor can read has loaded. */
+  configReady: boolean;
   mode: "demo" | "firebase";
   role: Role;
   config: SiteConfig;

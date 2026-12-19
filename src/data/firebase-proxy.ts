@@ -20,6 +20,7 @@ export class FirebaseProxyDataAdapter implements SiteDataAdapter {
   readonly mode = "firebase" as const;
   private state: AppState = {
     ready: false,
+    configReady: false,
     mode: "firebase",
     role: "anonymous",
     config: DEFAULT_CONFIG,

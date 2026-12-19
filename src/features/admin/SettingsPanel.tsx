@@ -6,6 +6,21 @@ import { agendaText, attempt, lines, parseAgenda, type Toast } from "./admin-log
 import { PanelHeading } from "./shared";
 
 export function SettingsPanel({ toast }: { toast: Toast }) {
+  const { state } = useData();
+  // The form copies the config once, so it must not start from defaults that
+  // a later snapshot would replace; saving those would overwrite real settings.
+  if (!state.configReady) {
+    return (
+      <section className="admin-card wide-card">
+        <PanelHeading eyebrow="configuration" title="Site settings" />
+        <p className="admin-lead">Loading the saved settings…</p>
+      </section>
+    );
+  }
+  return <SettingsForm toast={toast} />;
+}
+
+function SettingsForm({ toast }: { toast: Toast }) {
   const { adapter, state } = useData();
   const [config, setConfig] = useState<SiteConfig>(state.config);
   const [agenda, setAgenda] = useState(() => agendaText(state.config.shower.agenda));

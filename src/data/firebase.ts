@@ -11,6 +11,7 @@ import {
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -102,6 +103,19 @@ function plainDates<T>(entry: T): T {
   return result as T;
 }
 
+/**
+ * Firestore rejects `undefined`. A cleared optional field (a removed photo, a
+ * blank note) becomes deleteField() so a merge write actually clears it.
+ */
+function forWrite(fields: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(fields).map(([key, value]) => [
+      key,
+      value === undefined ? deleteField() : value,
+    ]),
+  );
+}
+
 function timestamp(value: unknown): string {
   if (
     value &&
@@ -131,8 +145,11 @@ export class FirebaseDataAdapter implements SiteDataAdapter {
   private readonly functions = getFunctions(this.app);
   private readonly storage = getStorage(this.app);
   private readonly imageUrls = new Map<string, Promise<string>>();
+  private publicConfig?: DocumentData;
+  private familyConfig?: DocumentData;
   private state: AppState = {
     ready: false,
+    configReady: false,
     mode: "firebase",
     role: "anonymous",
     config: DEFAULT_CONFIG,
@@ -179,7 +196,26 @@ export class FirebaseDataAdapter implements SiteDataAdapter {
     this.listeners.forEach((listener) => listener());
   }
 
+  /**
+   * Builds the config from both documents whatever order their snapshots
+   * arrive in, and marks it ready only once every document this role can read
+   * has loaded, so admin forms never start from defaults.
+   */
+  private composeConfig(role: Role): void {
+    const family = (this.familyConfig ?? {}) as Partial<SiteConfig>;
+    const config = {
+      ...DEFAULT_CONFIG,
+      ...(this.publicConfig ?? {}),
+      ...family,
+      shower: { ...DEFAULT_CONFIG.shower, ...(family.shower ?? {}) },
+    } as SiteConfig;
+    const configReady =
+      this.publicConfig !== undefined && (role === "anonymous" || this.familyConfig !== undefined);
+    this.patch({ config, configReady });
+  }
+
   private startSubscriptions(role: Role): void {
+    this.familyConfig = undefined;
     this.subscriptions.forEach((unsubscribe) => unsubscribe());
     this.subscriptions = [];
     const listen = <T>(path: string, field: keyof AppState, sort?: string) => {
@@ -199,8 +235,8 @@ export class FirebaseDataAdapter implements SiteDataAdapter {
     listen<Favor>("favors", "favors", "sortOrder");
     this.subscriptions.push(
       onSnapshot(doc(this.db, "config/public"), (snapshot) => {
-        const publicConfig = snapshot.exists() ? snapshot.data() : {};
-        this.patch({ config: { ...DEFAULT_CONFIG, ...publicConfig } as SiteConfig });
+        this.publicConfig = snapshot.exists() ? snapshot.data() : {};
+        this.composeConfig(role);
       }),
     );
 
@@ -209,18 +245,13 @@ export class FirebaseDataAdapter implements SiteDataAdapter {
       listen<GuestbookNote>("notes", "notes", "createdAt");
       this.subscriptions.push(
         onSnapshot(doc(this.db, "config/family"), (snapshot) => {
-          if (!snapshot.exists()) return;
-          const family = snapshot.data();
-          this.patch({
-            config: {
-              ...this.state.config,
-              ...family,
-              shower: { ...this.state.config.shower, ...(family.shower ?? {}) },
-            },
-          });
+          this.familyConfig = snapshot.exists() ? snapshot.data() : {};
+          this.composeConfig(role);
         }),
       );
     } else {
+      this.familyConfig = undefined;
+      this.composeConfig(role);
       this.patch({ milestones: [], notes: [] });
     }
 
@@ -337,7 +368,11 @@ export class FirebaseDataAdapter implements SiteDataAdapter {
         : undefined;
       const { id: _id, ...fields } = mergeGiftEdit(current, item);
       void _id;
-      transaction.set(target, { ...fields, updatedAt: serverTimestamp() }, { merge: true });
+      transaction.set(
+        target,
+        { ...forWrite(fields), updatedAt: serverTimestamp() },
+        { merge: true },
+      );
     });
   }
 
@@ -350,7 +385,7 @@ export class FirebaseDataAdapter implements SiteDataAdapter {
     void _ignored;
     await setDoc(
       doc(this.db, path, id),
-      { ...fields, updatedAt: serverTimestamp() },
+      { ...forWrite(fields as Record<string, unknown>), updatedAt: serverTimestamp() },
       { merge: true },
     );
   }
