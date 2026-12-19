@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Field, TextArea } from "../../components/Field";
 import { useData } from "../../data/context";
 import type { RsvpInput } from "../../domain/types";
+import { useGuestIdentity } from "../../lib/guest-identity";
 
 const EMPTY_RSVP: RsvpInput = {
   name: "",
@@ -15,7 +16,13 @@ const EMPTY_RSVP: RsvpInput = {
 
 export function ShowerPage() {
   const { adapter, state } = useData();
-  const [input, setInput] = useState<RsvpInput>(EMPTY_RSVP);
+  const { identity, remember } = useGuestIdentity();
+  // Prefill visible fields rather than hiding them: the RSVP email is required.
+  const [input, setInput] = useState<RsvpInput>(() => ({
+    ...EMPTY_RSVP,
+    name: identity?.name ?? "",
+    email: identity?.email ?? "",
+  }));
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -27,6 +34,7 @@ export function ShowerPage() {
     setError("");
     try {
       await adapter.submitRsvp(input);
+      remember({ name: input.name, email: input.email });
       setDone(true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not save your RSVP.");

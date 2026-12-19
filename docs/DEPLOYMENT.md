@@ -30,6 +30,16 @@ Deploy the backend:
 firebase deploy --only firestore:rules,firestore:indexes,storage:rules,functions
 ```
 
+### Photos
+
+Admin photos are resized in the browser (long edge 1,200 px for gifts, 1,600 px for milestones), re-encoded as WebP or JPEG, and uploaded without EXIF or GPS metadata. Storage rules accept images under 5 MB (gifts) and 10 MB (milestones) from admins only.
+
+Milestone photos are downloaded as authenticated bytes, which needs a CORS policy on the bucket. Copy `storage.cors.example.json`, replace the example origins with your domain, and apply it once:
+
+```bash
+gcloud storage buckets update gs://YOUR_BUCKET --cors-file=storage.cors.json
+```
+
 ## Vercel
 
 Connect the repository, use `npm run build`, publish `dist`, and add the `VITE_FIREBASE_*` values from `.env.local`. `vercel.json` supplies the SPA fallback for all four routes.

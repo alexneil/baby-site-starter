@@ -41,4 +41,50 @@ describe("LocalDemoDataAdapter", () => {
     ])
       expect(typeof adapter[method as keyof LocalDemoDataAdapter]).toBe("function");
   });
+
+  it("lets the admin settle a reservation and adjusts quantities", async () => {
+    const adapter = new LocalDemoDataAdapter();
+    await adapter.settleReservation("demo-reservation", "purchased");
+    const state = adapter.getSnapshot();
+    const stroller = state.items.find((item) => item.id === "stroller")!;
+    expect(stroller.quantityReserved).toBe(0);
+    expect(stroller.quantityPurchased).toBe(1);
+    expect(stroller.status).toBe("purchased");
+    expect(state.reservations.find((r) => r.id === "demo-reservation")?.purchasedAt).toBeTruthy();
+    await expect(adapter.settleReservation("demo-reservation", "cancelled")).rejects.toThrow(
+      /already been handled/,
+    );
+  });
+
+  it("tracks thank-yous and favor completion", async () => {
+    const adapter = new LocalDemoDataAdapter();
+    await adapter.setReservationThanked("demo-purchase", true);
+    expect(
+      adapter.getSnapshot().reservations.find((r) => r.id === "demo-purchase")?.thankedAt,
+    ).toBeTruthy();
+    await adapter.claimFavor("meal", { name: "Helper" });
+    await adapter.setFavorStatus("meal", "open");
+    const state = adapter.getSnapshot();
+    expect(state.favors.find((favor) => favor.id === "meal")?.status).toBe("open");
+    expect(state.favorClaims[0].status).toBe("cancelled");
+  });
+
+  it("serves the admin-edited shipping address to guests", async () => {
+    const adapter = new LocalDemoDataAdapter();
+    await adapter.saveShippingAddress({ recipient: "New Name", lines: ["1 Test Way"] });
+    await expect(adapter.revealAddress({ name: "Guest" })).resolves.toEqual({
+      recipient: "New Name",
+      lines: ["1 Test Way"],
+    });
+  });
+
+  it("stores demo photos inline and resolves them unchanged", async () => {
+    const adapter = new LocalDemoDataAdapter();
+    const uploaded = await adapter.uploadImage(
+      "milestones",
+      new Blob(["pixels"], { type: "image/webp" }),
+    );
+    expect(uploaded.path.startsWith("data:image/webp")).toBe(true);
+    await expect(adapter.resolveImage(uploaded.path)).resolves.toBe(uploaded.path);
+  });
 });

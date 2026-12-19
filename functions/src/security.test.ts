@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { privateIp } from "./index";
+import { parsePrice, privateIp } from "./index";
 import { hashToken, safeEqual } from "./shared";
 import { statusFor } from "./registry";
 
@@ -32,5 +32,13 @@ describe("function security helpers", () => {
     expect(statusFor(2, 0, 0)).toBe("available");
     expect(statusFor(2, 2, 0)).toBe("reserved");
     expect(statusFor(2, 0, 2)).toBe("purchased");
+  });
+
+  it("reads store prices from Open Graph text", () => {
+    expect(parsePrice("24.99")).toBe(24.99);
+    expect(parsePrice("$1,299.00")).toBe(1299);
+    expect(parsePrice("24,99")).toBe(24.99);
+    expect(parsePrice("")).toBeUndefined();
+    expect(parsePrice("free")).toBeUndefined();
   });
 });

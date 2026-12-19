@@ -29,6 +29,7 @@ import {
 } from "./shared";
 import {
   addGuestbookNote,
+  adminSettleReservation,
   claimFavor,
   markReservationPurchased,
   purchaseGiftDirectly,
@@ -40,6 +41,7 @@ import {
 
 export {
   addGuestbookNote,
+  adminSettleReservation,
   claimFavor,
   markReservationPurchased,
   purchaseGiftDirectly,
@@ -270,6 +272,15 @@ async function assertPublicUrl(url: URL): Promise<void> {
     throw new Error("Private-network URLs are not supported.");
 }
 
+/** Reads a store's Open Graph price ("1,299.00", "$24.99") as a number. */
+export function parsePrice(raw: string): number | undefined {
+  const cleaned = raw.replace(/[^0-9.,]/g, "").replace(/,(?=\d{3}(\D|$))/g, "");
+  const value = Number(cleaned.replace(",", "."));
+  return Number.isFinite(value) && value > 0 && value < 100_000
+    ? Math.round(value * 100) / 100
+    : undefined;
+}
+
 export async function fetchMetadata(rawUrl: string) {
   let url = new URL(rawUrl);
   for (let redirects = 0; redirects <= 3; redirects += 1) {
@@ -300,6 +311,7 @@ export async function fetchMetadata(rawUrl: string) {
         "Retailer",
         120,
       ),
+      price: parsePrice(meta("product:price:amount") || meta("og:price:amount")),
       canonicalUrl: text(meta("og:url") || url.toString(), "Canonical URL", 1_500),
       description: text(meta("og:description"), "Description", 500),
     };

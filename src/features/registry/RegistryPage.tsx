@@ -3,12 +3,92 @@ import { Field, TextArea } from "../../components/Field";
 import { Modal } from "../../components/Modal";
 import { useData } from "../../data/context";
 import {
+  REGISTRY_SORTS,
   filterRegistryItems,
   registryProgress,
   remainingQuantity,
+  searchRegistryItems,
+  sortRegistryItems,
   type RegistryFilter,
+  type RegistrySort,
 } from "../../domain/registry";
 import type { GiftInput, RegistryItem } from "../../domain/types";
+import { useGuestIdentity, type GuestIdentity } from "../../lib/guest-identity";
+
+const VIEW_KEY = "baby-site-starter.registry-view";
+type RegistryView = "grid" | "list";
+
+function readView(): RegistryView {
+  try {
+    return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "grid";
+  } catch {
+    return "grid";
+  }
+}
+
+/**
+ * Name and email fields that collapse to "Reserving as Sam" once this browser
+ * knows the visitor, with a link to change it.
+ */
+function IdentityFields({
+  value,
+  onChange,
+  verb,
+}: {
+  value: GuestIdentity;
+  onChange: (next: GuestIdentity) => void;
+  verb: string;
+}) {
+  const { identity, forget } = useGuestIdentity();
+  const [editing, setEditing] = useState(!identity);
+  if (identity && !editing) {
+    return (
+      <p className="known-guest">
+        {verb} as <strong>{identity.name}</strong>
+        {identity.email ? ` (${identity.email})` : ""}.{" "}
+        <button
+          type="button"
+          className="text-button"
+          onClick={() => {
+            forget();
+            onChange({ name: "", email: "" });
+            setEditing(true);
+          }}
+        >
+          Not you?
+        </button>
+      </p>
+    );
+  }
+  return (
+    <>
+      <Field
+        label="Your name"
+        value={value.name}
+        maxLength={80}
+        autoComplete="name"
+        onChange={(event) => onChange({ ...value, name: event.target.value })}
+      />
+      <Field
+        label="Email (optional)"
+        type="email"
+        autoComplete="email"
+        value={value.email ?? ""}
+        onChange={(event) => onChange({ ...value, email: event.target.value })}
+      />
+    </>
+  );
+}
+
+function useIdentityInput<T extends GiftInput>(empty: T) {
+  const { identity, remember } = useGuestIdentity();
+  const [input, setInput] = useState<T>(() => ({
+    ...empty,
+    name: identity?.name ?? "",
+    email: identity?.email ?? "",
+  }));
+  return { input, setInput, remember };
+}
 
 const FILTERS: { id: RegistryFilter; label: string }[] = [
   { id: "all", label: "All gifts" },
@@ -22,7 +102,12 @@ const FILTERS: { id: RegistryFilter; label: string }[] = [
 
 function GiftForm({ item, onClose }: { item: RegistryItem; onClose: () => void }) {
   const { adapter } = useData();
-  const [input, setInput] = useState<GiftInput>({ name: "", email: "", message: "", quantity: 1 });
+  const { input, setInput, remember } = useIdentityInput<GiftInput>({
+    name: "",
+    email: "",
+    message: "",
+    quantity: 1,
+  });
   const [mode, setMode] = useState<"reserve" | "purchase">("reserve");
   const [result, setResult] = useState<{ token: string; reservedUntil?: string }>();
   const [error, setError] = useState("");
@@ -38,6 +123,7 @@ function GiftForm({ item, onClose }: { item: RegistryItem; onClose: () => void }
         mode === "reserve"
           ? await adapter.reserveGift(item.id, input)
           : await adapter.purchaseGiftDirectly(item.id, input);
+      remember({ name: input.name, email: input.email });
       setResult(next);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not update this gift.");
@@ -99,17 +185,10 @@ function GiftForm({ item, onClose }: { item: RegistryItem; onClose: () => void }
           Already bought it
         </button>
       </div>
-      <Field
-        label="Your name"
-        value={input.name}
-        onChange={(event) => setInput({ ...input, name: event.target.value })}
-        maxLength={80}
-      />
-      <Field
-        label="Email (optional)"
-        type="email"
-        value={input.email}
-        onChange={(event) => setInput({ ...input, email: event.target.value })}
+      <IdentityFields
+        verb={mode === "reserve" ? "Reserving" : "Giving"}
+        value={input}
+        onChange={(next) => setInput({ ...input, ...next })}
       />
       {max > 1 && (
         <Field
@@ -138,14 +217,14 @@ function GiftForm({ item, onClose }: { item: RegistryItem; onClose: () => void }
 
 function AddressForm({ onClose }: { onClose: () => void }) {
   const { adapter } = useData();
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const { input, setInput, remember } = useIdentityInput<GiftInput>({ name: "", email: "" });
   const [address, setAddress] = useState<{ recipient: string; lines: string[] }>();
   const [error, setError] = useState("");
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     try {
-      setAddress(await adapter.revealAddress({ name, email }));
+      setAddress(await adapter.revealAddress({ name: input.name, email: input.email }));
+      remember({ name: input.name, email: input.email });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not show the address.");
     }
@@ -168,15 +247,13 @@ function AddressForm({ onClose }: { onClose: () => void }) {
       <p className="modal-note">
         The family logs address views so this private detail is not floating around anonymously.
       </p>
-      <Field label="Your name" value={name} onChange={(event) => setName(event.target.value)} />
-      <Field
-        label="Email (optional)"
-        type="email"
-        value={email}
-        onChange={(event) => setEmail(event.target.value)}
+      <IdentityFields
+        verb="Asking"
+        value={input}
+        onChange={(next) => setInput({ ...input, ...next })}
       />
       {error && <p className="form-error">{error}</p>}
-      <button className="button primary" disabled={!name.trim()}>
+      <button className="button primary" disabled={!input.name.trim()}>
         Show the address
       </button>
     </form>
@@ -185,12 +262,17 @@ function AddressForm({ onClose }: { onClose: () => void }) {
 
 function FavorForm({ favorId, onClose }: { favorId: string; onClose: () => void }) {
   const { adapter } = useData();
-  const [input, setInput] = useState<GiftInput>({ name: "", email: "", message: "" });
+  const { input, setInput, remember } = useIdentityInput<GiftInput>({
+    name: "",
+    email: "",
+    message: "",
+  });
   const [error, setError] = useState("");
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     try {
       await adapter.claimFavor(favorId, input);
+      remember({ name: input.name, email: input.email });
       onClose();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not claim that favor.");
@@ -198,16 +280,10 @@ function FavorForm({ favorId, onClose }: { favorId: string; onClose: () => void 
   };
   return (
     <form className="form-stack" onSubmit={submit}>
-      <Field
-        label="Your name"
-        value={input.name}
-        onChange={(event) => setInput({ ...input, name: event.target.value })}
-      />
-      <Field
-        label="Email (optional)"
-        type="email"
-        value={input.email}
-        onChange={(event) => setInput({ ...input, email: event.target.value })}
+      <IdentityFields
+        verb="Helping"
+        value={input}
+        onChange={(next) => setInput({ ...input, ...next })}
       />
       <TextArea
         label="A note (optional)"
@@ -235,7 +311,11 @@ function GiftCard({
   return (
     <article className={`gift-card ${item.status}`}>
       <div className="gift-art" aria-hidden="true">
-        <span>{item.category.slice(0, 1)}</span>
+        {item.imageUrl ? (
+          <img src={item.imageUrl} alt="" loading="lazy" decoding="async" />
+        ) : (
+          <span>{item.category.slice(0, 1)}</span>
+        )}
       </div>
       <div className="gift-card-body">
         <div className="gift-kicker">
@@ -288,14 +368,29 @@ export function RegistryPage() {
   const { adapter, state } = useData();
   const [filter, setFilter] = useState<RegistryFilter>("all");
   const [category, setCategory] = useState("all");
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<RegistrySort>("featured");
+  const [view, setView] = useState<RegistryView>(readView);
   const [selected, setSelected] = useState<RegistryItem>();
   const [addressOpen, setAddressOpen] = useState(false);
   const [favorId, setFavorId] = useState<string>();
   const [toast, setToast] = useState("");
   const items = useMemo(
-    () => filterRegistryItems(state.items, filter, category),
-    [state.items, filter, category],
+    () =>
+      sortRegistryItems(
+        searchRegistryItems(filterRegistryItems(state.items, filter, category), search),
+        sort,
+      ),
+    [state.items, filter, category, search, sort],
   );
+  const chooseView = (next: RegistryView) => {
+    setView(next);
+    try {
+      localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      // The toggle still works for this visit.
+    }
+  };
   const categories = useMemo(
     () => [...new Set(state.items.map((item) => item.category))],
     [state.items],
@@ -373,16 +468,57 @@ export function RegistryPage() {
           </div>
         </aside>
         <div>
-          <p className="results-count">
+          <div className="registry-toolbar">
+            <label className="search-field">
+              <span className="visually-hidden">Search gifts</span>
+              <input
+                type="search"
+                placeholder="Search gifts"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+            </label>
+            <label className="sort-field">
+              <span className="visually-hidden">Sort gifts</span>
+              <select
+                value={sort}
+                onChange={(event) => setSort(event.target.value as RegistrySort)}
+              >
+                {REGISTRY_SORTS.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="view-toggle" role="group" aria-label="Layout">
+              {(["grid", "list"] as const).map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  aria-pressed={view === option}
+                  className={view === option ? "active" : ""}
+                  onClick={() => chooseView(option)}
+                >
+                  {option === "grid" ? "Grid" : "List"}
+                </button>
+              ))}
+            </div>
+          </div>
+          <p className="results-count" aria-live="polite">
             {items.length} {items.length === 1 ? "gift" : "gifts"}
           </p>
-          <div className="gift-grid">
+          <div className={`gift-grid ${view === "list" ? "is-list" : ""}`}>
             {items.map((item) => (
               <GiftCard key={item.id} item={item} onSelect={setSelected} />
             ))}
           </div>
           {!items.length && (
-            <p className="empty-card">Nothing here with those filters. Try another trail.</p>
+            <p className="empty-card">
+              {search.trim()
+                ? `No gifts match “${search.trim()}”. Try another word.`
+                : "Nothing here with those filters. Try another trail."}
+            </p>
           )}
         </div>
       </section>

@@ -7,7 +7,8 @@
       name="description"
       content="An open-source alpine baby website with a registry, shower RSVP, guestbook, and private admin."
     />
-    <meta name="theme-color" content="#f3f0e7" />
+    <meta name="theme-color" content="#f3f0e7" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#182226" media="(prefers-color-scheme: dark)" />
     <meta property="og:title" content="Baby Site Starter" />
     <meta
       property="og:description"
@@ -23,6 +24,22 @@
       rel="stylesheet"
     />
     <title>Baby Site Starter</title>
+    <script>
+      // Apply the saved or OS theme before first paint (mirrors src/lib/theme.ts).
+      (function () {
+        var theme = null;
+        try {
+          theme = localStorage.getItem("baby-site-theme");
+        } catch (error) {}
+        if (theme !== "light" && theme !== "dark") {
+          theme =
+            window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches
+              ? "dark"
+              : "light";
+        }
+        document.documentElement.dataset.theme = theme;
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

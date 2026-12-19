@@ -1,7 +1,16 @@
 import crypto from "node:crypto";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { HttpsError, onCall, type CallableRequest } from "firebase-functions/v2/https";
-import { db, email, hashToken, integer, rateLimit, requireGuest, text } from "./shared";
+import {
+  db,
+  email,
+  hashToken,
+  integer,
+  rateLimit,
+  requireAdmin,
+  requireGuest,
+  text,
+} from "./shared";
 
 type GiftRequest = {
   itemId?: unknown;
@@ -85,8 +94,18 @@ async function manageReservation(
     .get();
   if (snapshot.empty)
     throw new HttpsError("not-found", "That management link is no longer active.");
-  const reservationRef = snapshot.docs[0].ref;
+  await settleReservation(snapshot.docs[0].ref, purchase);
+}
 
+/**
+ * Moves a reserved gift to purchased or cancelled and returns its quantity
+ * to the gift in the same transaction, so counts never drift. The management
+ * token hash is removed because the link has done its job.
+ */
+async function settleReservation(
+  reservationRef: FirebaseFirestore.DocumentReference,
+  purchase: boolean,
+): Promise<void> {
   await db.runTransaction(async (transaction) => {
     const reservationSnapshot = await transaction.get(reservationRef);
     const reservation = reservationSnapshot.data();
@@ -95,18 +114,20 @@ async function manageReservation(
     }
     const itemRef = db.collection("registry_items").doc(String(reservation.itemId));
     const itemSnapshot = await transaction.get(itemRef);
-    if (!itemSnapshot.exists) throw new HttpsError("not-found", "Gift not found.");
-    const item = itemSnapshot.data()!;
-    const quantity = Number(reservation.quantity ?? 1);
-    const wanted = Number(item.quantityWanted ?? 1);
-    const reserved = Math.max(0, Number(item.quantityReserved ?? 0) - quantity);
-    const purchased = Number(item.quantityPurchased ?? 0) + (purchase ? quantity : 0);
-    transaction.update(itemRef, {
-      quantityReserved: reserved,
-      quantityPurchased: purchased,
-      status: statusFor(wanted, reserved, purchased),
-      updatedAt: FieldValue.serverTimestamp(),
-    });
+    if (itemSnapshot.exists) {
+      const item = itemSnapshot.data()!;
+      const quantity = Number(reservation.quantity ?? 1);
+      const wanted = Number(item.quantityWanted ?? 1);
+      const reserved = Math.max(0, Number(item.quantityReserved ?? 0) - quantity);
+      const purchased = Number(item.quantityPurchased ?? 0) + (purchase ? quantity : 0);
+      transaction.update(itemRef, {
+        quantityReserved: reserved,
+        quantityPurchased: purchased,
+        status: item.status === "hidden" ? "hidden" : statusFor(wanted, reserved, purchased),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    }
+    // A deleted gift should not strand its reservation in "reserved" forever.
     transaction.update(reservationRef, {
       status: purchase ? "purchased" : "cancelled",
       purchasedAt: purchase ? FieldValue.serverTimestamp() : null,
@@ -115,6 +136,19 @@ async function manageReservation(
     });
   });
 }
+
+/** The parents' "mark bought" and "release" buttons in the admin dashboard. */
+export const adminSettleReservation = onCall(async (request) => {
+  requireAdmin(request);
+  const reservationId = text(request.data.reservationId, "Reservation", 120, true);
+  const outcome = request.data.outcome;
+  if (outcome !== "purchased" && outcome !== "cancelled")
+    throw new HttpsError("invalid-argument", "Choose purchased or cancelled.");
+  await settleReservation(
+    db.collection("gift_reservations").doc(reservationId),
+    outcome === "purchased",
+  );
+});
 
 export const markReservationPurchased = onCall((request) => manageReservation(request, true));
 export const releaseReservation = onCall((request) => manageReservation(request, false));

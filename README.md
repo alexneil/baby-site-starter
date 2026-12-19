@@ -8,6 +8,13 @@ A privacy minded, open source family website with an alpine visual system, unive
 
 Built for a personal baby website. Baby Site Starter includes: duplicate safe gift reservations, quantity aware registry status, private RSVP and giver records, a shared-word (password) guest gate, admin managed content, expiring reservations, and email confirmations.
 
+What a family gets out of the box:
+
+- **Registry:** search, sort, grid or list layout, quantity-aware gifts, cash funds, and help-and-favor requests.
+- **Guest conveniences:** the visitor's name and email are remembered once per browser, so every form reuses them; dark mode follows the device until changed.
+- **Admin dashboard:** a gift editor with "fill from link" and photo upload, open reservations, a thank-you tracker, funds, favors, journey milestones, guestbook moderation, RSVPs, the shipping address, and page settings. Thank-yous and RSVPs export to CSV, with formula-injection-safe cells.
+- **Photo privacy:** uploads are resized in the browser and lose their EXIF and GPS metadata before they leave the device. Milestone photos stay behind the family word.
+
 The project deliberately separates three layers:
 
 - React feature modules for Home, Registry, Shower, and Admin.

@@ -12,17 +12,23 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
+  getDocs,
   getFirestore,
   onSnapshot,
   orderBy,
   query,
   serverTimestamp,
   setDoc,
+  updateDoc,
+  where,
+  writeBatch,
   type DocumentData,
   type QueryDocumentSnapshot,
   type Unsubscribe,
 } from "firebase/firestore";
 import { getFunctions, httpsCallable } from "firebase/functions";
+import { getBlob, getDownloadURL, getStorage, ref, uploadBytes } from "firebase/storage";
 import { DEFAULT_CONFIG } from "../config/defaults";
 import type {
   Address,
@@ -33,7 +39,9 @@ import type {
   Fund,
   GiftInput,
   GuestbookNote,
+  ImageFolder,
   Milestone,
+  ProductMetadata,
   RegistryItem,
   Reservation,
   ReservationResult,
@@ -41,6 +49,7 @@ import type {
   Rsvp,
   RsvpInput,
   SiteConfig,
+  UploadedImage,
 } from "../domain/types";
 import { AdapterError, type SiteDataAdapter } from "./adapter";
 
@@ -71,6 +80,26 @@ function readFirebaseEnv(): FirebaseEnv {
   return config as FirebaseEnv;
 }
 
+function isTimestamp(value: unknown): value is { toDate(): Date } {
+  return Boolean(
+    value &&
+    typeof value === "object" &&
+    "toDate" in value &&
+    typeof (value as { toDate: unknown }).toDate === "function",
+  );
+}
+
+/** Converts every Firestore Timestamp field to an ISO string for the UI. */
+function plainDates<T>(entry: T): T {
+  if (!entry || typeof entry !== "object") return entry;
+  const result: Record<string, unknown> = { ...(entry as Record<string, unknown>) };
+  for (const [key, value] of Object.entries(result)) {
+    if (isTimestamp(value)) result[key] = value.toDate().toISOString();
+  }
+  if ("createdAt" in result) result.createdAt = timestamp(result.createdAt);
+  return result as T;
+}
+
 function timestamp(value: unknown): string {
   if (
     value &&
@@ -98,6 +127,8 @@ export class FirebaseDataAdapter implements SiteDataAdapter {
   private readonly auth = getAuth(this.app);
   private readonly db = getFirestore(this.app);
   private readonly functions = getFunctions(this.app);
+  private readonly storage = getStorage(this.app);
+  private readonly imageUrls = new Map<string, Promise<string>>();
   private state: AppState = {
     ready: false,
     mode: "firebase",
@@ -155,12 +186,7 @@ export class FirebaseDataAdapter implements SiteDataAdapter {
         : collection(this.db, path);
       this.subscriptions.push(
         onSnapshot(ref, (snapshot) => {
-          const data = rows<T>(snapshot).map((entry) => {
-            if (entry && typeof entry === "object" && "createdAt" in entry) {
-              return { ...entry, createdAt: timestamp(entry.createdAt) } as T;
-            }
-            return entry;
-          });
+          const data = rows<T>(snapshot).map(plainDates);
           this.patch({ [field]: data } as Partial<AppState>);
         }),
       );
@@ -308,6 +334,128 @@ export class FirebaseDataAdapter implements SiteDataAdapter {
 
   async deleteGift(itemId: string): Promise<void> {
     await deleteDoc(doc(this.db, "registry_items", itemId));
+  }
+
+  private async put(path: string, id: string, data: object): Promise<void> {
+    const { id: _ignored, ...fields } = data as { id?: string };
+    void _ignored;
+    await setDoc(
+      doc(this.db, path, id),
+      { ...fields, updatedAt: serverTimestamp() },
+      { merge: true },
+    );
+  }
+
+  upsertFund(fund: Fund): Promise<void> {
+    return this.put("cash_funds", fund.id, fund);
+  }
+
+  async deleteFund(fundId: string): Promise<void> {
+    await deleteDoc(doc(this.db, "cash_funds", fundId));
+  }
+
+  upsertFavor(favor: Favor): Promise<void> {
+    return this.put("favors", favor.id, favor);
+  }
+
+  async deleteFavor(favorId: string): Promise<void> {
+    await deleteDoc(doc(this.db, "favors", favorId));
+  }
+
+  async setFavorStatus(favorId: string, status: "open" | "completed"): Promise<void> {
+    const claims = await getDocs(
+      query(
+        collection(this.db, "favor_claims"),
+        where("favorId", "==", favorId),
+        where("status", "==", "claimed"),
+      ),
+    );
+    const batch = writeBatch(this.db);
+    batch.update(doc(this.db, "favors", favorId), { status, updatedAt: serverTimestamp() });
+    claims.docs.forEach((claim) =>
+      batch.update(claim.ref, {
+        status: status === "open" ? "cancelled" : "completed",
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await batch.commit();
+  }
+
+  upsertMilestone(milestone: Milestone): Promise<void> {
+    return this.put("milestones", milestone.id, milestone);
+  }
+
+  async deleteMilestone(milestoneId: string): Promise<void> {
+    await deleteDoc(doc(this.db, "milestones", milestoneId));
+  }
+
+  async deleteGuestbookNote(noteId: string): Promise<void> {
+    await deleteDoc(doc(this.db, "notes", noteId));
+  }
+
+  async deleteRsvp(rsvpId: string): Promise<void> {
+    await deleteDoc(doc(this.db, "rsvps", rsvpId));
+  }
+
+  settleReservation(reservationId: string, outcome: "purchased" | "cancelled"): Promise<void> {
+    return this.call("adminSettleReservation", { reservationId, outcome });
+  }
+
+  async setReservationThanked(reservationId: string, thanked: boolean): Promise<void> {
+    await updateDoc(doc(this.db, "gift_reservations", reservationId), {
+      thankedAt: thanked ? serverTimestamp() : null,
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  async getShippingAddress(): Promise<Address | null> {
+    const snapshot = await getDoc(doc(this.db, "private", "address"));
+    if (!snapshot.exists()) return null;
+    const data = snapshot.data();
+    return {
+      recipient: String(data.recipient ?? ""),
+      lines: Array.isArray(data.lines) ? data.lines.map(String) : [],
+    };
+  }
+
+  async saveShippingAddress(address: Address): Promise<void> {
+    await setDoc(doc(this.db, "private", "address"), {
+      recipient: address.recipient,
+      lines: address.lines,
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  importProduct(url: string): Promise<ProductMetadata> {
+    return this.call("fetchProductMetadata", { url });
+  }
+
+  async uploadImage(folder: ImageFolder, image: Blob): Promise<UploadedImage> {
+    const extension = image.type === "image/webp" ? "webp" : "jpg";
+    const path = `${folder}/${crypto.randomUUID()}.${extension}`;
+    const target = ref(this.storage, path);
+    try {
+      await uploadBytes(target, image, {
+        contentType: image.type,
+        cacheControl: "public, max-age=31536000, immutable",
+      });
+    } catch (error) {
+      throw new AdapterError(messageFrom(error));
+    }
+    // Registry photos are public catalog art. Milestone photos stay private:
+    // no download URL is minted, so the only way in is an authenticated read.
+    return folder === "registry-items" ? { path, url: await getDownloadURL(target) } : { path };
+  }
+
+  resolveImage(path: string): Promise<string> {
+    let pending = this.imageUrls.get(path);
+    if (!pending) {
+      pending = getBlob(ref(this.storage, path)).then((blob) => URL.createObjectURL(blob));
+      // Forget failures so a later visit (for example after unlocking) can retry.
+      pending.catch(() => this.imageUrls.delete(path));
+      this.imageUrls.set(path, pending);
+    }
+    return pending;
   }
 
   async resetDemo(): Promise<void> {

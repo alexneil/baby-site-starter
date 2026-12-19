@@ -68,6 +68,9 @@ export interface Reservation {
   status: "reserved" | "purchased" | "cancelled" | "expired";
   quantity: number;
   reservedUntil?: string;
+  purchasedAt?: string;
+  /** Set by the parents in the thank-you tracker; null once unchecked. */
+  thankedAt?: string | null;
   createdAt: string;
 }
 
@@ -118,7 +121,12 @@ export interface Milestone {
   title: string;
   body: string;
   state: "done" | "upcoming";
-  imageUrl?: string;
+  /**
+   * Storage path of the photo. Milestone photos are guest-only, so the app
+   * downloads them with the visitor's auth instead of storing a public
+   * download URL that anyone holding the link could open.
+   */
+  imagePath?: string;
   sortOrder: number;
 }
 
@@ -169,4 +177,22 @@ export interface RsvpInput {
 export interface ReservationResult {
   token: string;
   reservedUntil?: string;
+}
+
+export interface ProductMetadata {
+  title: string;
+  imageUrl: string;
+  retailerName: string;
+  price?: number;
+  canonicalUrl: string;
+  description: string;
+}
+
+export type ImageFolder = "registry-items" | "milestones";
+
+export interface UploadedImage {
+  /** Storage path, kept so private images can be downloaded with auth. */
+  path: string;
+  /** Public URL; only returned for the public registry-items folder. */
+  url?: string;
 }

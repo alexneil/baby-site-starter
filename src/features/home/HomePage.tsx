@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
 import { Field, TextArea } from "../../components/Field";
 import { Modal } from "../../components/Modal";
+import { StoredImage } from "../../components/ImagePicker";
 import { useData } from "../../data/context";
+import { useGuestIdentity } from "../../lib/guest-identity";
 
 function timeline(dueDate: string) {
   const due = new Date(`${dueDate}T12:00:00`);
@@ -24,7 +26,8 @@ function timeline(dueDate: string) {
 
 function GuestbookForm({ onClose }: { onClose: () => void }) {
   const { adapter } = useData();
-  const [name, setName] = useState("");
+  const { identity, remember } = useGuestIdentity();
+  const [name, setName] = useState(identity?.name ?? "");
   const [body, setBody] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -34,6 +37,7 @@ function GuestbookForm({ onClose }: { onClose: () => void }) {
     setError("");
     try {
       await adapter.addGuestbookNote({ name, body });
+      remember({ name });
       onClose();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not save your note.");
@@ -104,6 +108,13 @@ export function HomePage() {
           {state.milestones.map((milestone, index) => (
             <article className={`timeline-card ${milestone.state}`} key={milestone.id}>
               <span className="timeline-number">{String(index + 1).padStart(2, "0")}</span>
+              {milestone.imagePath && (
+                <StoredImage
+                  className="timeline-photo"
+                  path={milestone.imagePath}
+                  alt={milestone.title}
+                />
+              )}
               <p className="eyebrow">{milestone.when}</p>
               <h3>{milestone.title}</h3>
               <p>{milestone.body}</p>

@@ -5,6 +5,8 @@ import {
   filterRegistryItems,
   registryProgress,
   remainingQuantity,
+  searchRegistryItems,
+  sortRegistryItems,
 } from "../src/domain/registry";
 
 describe("registry domain", () => {
@@ -35,5 +37,26 @@ describe("registry domain", () => {
 
   it("counts quantities rather than cards", () => {
     expect(registryProgress(DEMO_STATE.items)).toEqual({ found: 2, total: 7, percent: 29 });
+  });
+
+  it("searches title, store, category, and notes, ignoring case and accents", () => {
+    expect(searchRegistryItems(DEMO_STATE.items, "MERINO").map((item) => item.id)).toEqual([
+      "sleep-sack",
+    ]);
+    expect(searchRegistryItems(DEMO_STATE.items, "trail nap").map((item) => item.id)).toEqual([
+      "carrier",
+    ]);
+    const accented = [{ ...DEMO_STATE.items[0], title: "Café blanket" }];
+    expect(searchRegistryItems(accented, "cafe")).toHaveLength(1);
+    expect(searchRegistryItems(DEMO_STATE.items, "  ")).toHaveLength(DEMO_STATE.items.length);
+  });
+
+  it("sorts while keeping fully claimed gifts last", () => {
+    const byPrice = sortRegistryItems(DEMO_STATE.items, "price-low").map((item) => item.id);
+    expect(byPrice).toEqual(["books", "carrier", "sleep-sack", "stroller"]);
+    const highFirst = sortRegistryItems(DEMO_STATE.items, "price-high").map((item) => item.id);
+    expect(highFirst.slice(0, 2)).toEqual(["carrier", "books"]);
+    const needed = sortRegistryItems(DEMO_STATE.items, "most-needed").map((item) => item.id);
+    expect(needed[0]).toBe("carrier");
   });
 });

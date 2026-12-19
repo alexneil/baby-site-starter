@@ -43,3 +43,63 @@ export function registryProgress(items: RegistryItem[]): {
   const found = visible.reduce((sum, item) => sum + item.quantityPurchased, 0);
   return { found, total, percent: total ? Math.round((found / total) * 100) : 0 };
 }
+
+export type RegistrySort = "featured" | "price-low" | "price-high" | "name" | "most-needed";
+
+export const REGISTRY_SORTS: { id: RegistrySort; label: string }[] = [
+  { id: "featured", label: "Featured" },
+  { id: "most-needed", label: "Most needed" },
+  { id: "price-low", label: "Price: low to high" },
+  { id: "price-high", label: "Price: high to low" },
+  { id: "name", label: "Name" },
+];
+
+function normalize(value: string): string {
+  return value
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+/** Every word of the query must appear somewhere in the gift's visible text. */
+export function searchRegistryItems(items: RegistryItem[], query: string): RegistryItem[] {
+  const words = normalize(query).split(/\s+/).filter(Boolean);
+  if (!words.length) return items;
+  return items.filter((item) => {
+    const haystack = normalize(
+      [item.title, item.retailerName, item.category, item.notes ?? ""].join(" "),
+    );
+    return words.every((word) => haystack.includes(word));
+  });
+}
+
+const PRIORITY_RANK: Record<RegistryItem["priority"], number> = {
+  must_have: 0,
+  nice_to_have: 1,
+  optional: 2,
+};
+
+/**
+ * Sorts a copy of the list. Gifts that are fully claimed always sink below
+ * gifts that still need a giver, whatever the chosen order, so the first
+ * screen a guest sees is useful. Gifts without a price sort last by price.
+ */
+export function sortRegistryItems(items: RegistryItem[], sort: RegistrySort): RegistryItem[] {
+  const priced = (item: RegistryItem, missing: number) => item.price ?? missing;
+  const compare: Record<RegistrySort, (a: RegistryItem, b: RegistryItem) => number> = {
+    featured: (a, b) => a.sortOrder - b.sortOrder,
+    "most-needed": (a, b) =>
+      PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] ||
+      remainingQuantity(b) - remainingQuantity(a) ||
+      a.sortOrder - b.sortOrder,
+    "price-low": (a, b) => priced(a, Infinity) - priced(b, Infinity) || a.sortOrder - b.sortOrder,
+    "price-high": (a, b) =>
+      priced(b, -Infinity) - priced(a, -Infinity) || a.sortOrder - b.sortOrder,
+    name: (a, b) => a.title.localeCompare(b.title),
+  };
+  return [...items].sort((a, b) => {
+    const openA = remainingQuantity(a) > 0 ? 0 : 1;
+    const openB = remainingQuantity(b) > 0 ? 0 : 1;
+    return openA - openB || compare[sort](a, b);
+  });
+}
