@@ -98,7 +98,7 @@ function FundEditor({
       />
       <div className="form-pair">
         <Field
-          label="Goal ($)"
+          label="Goal ($, 0 for no goal)"
           type="number"
           min={0}
           value={fund.goalAmount}
@@ -167,7 +167,10 @@ export function FundsPanel({ toast }: { toast: Toast }) {
             <div>
               <strong>{fund.title}</strong>
               <small>
-                {money(fund.currentAmount)} of {money(fund.goalAmount)} · {fund.method}
+                {fund.goalAmount > 0
+                  ? `${money(fund.currentAmount)} of ${money(fund.goalAmount)}`
+                  : `${money(fund.currentAmount)} raised, no goal`}{" "}
+                · {fund.method}
               </small>
             </div>
             <div className="row-actions">

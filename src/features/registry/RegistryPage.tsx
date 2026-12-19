@@ -5,6 +5,7 @@ import { useData } from "../../data/context";
 import {
   REGISTRY_SORTS,
   filterRegistryItems,
+  fundProgress,
   registryProgress,
   remainingQuantity,
   searchRegistryItems,
@@ -12,7 +13,7 @@ import {
   type RegistryFilter,
   type RegistrySort,
 } from "../../domain/registry";
-import type { GiftInput, RegistryItem } from "../../domain/types";
+import type { Fund, GiftInput, RegistryItem } from "../../domain/types";
 import { useGuestIdentity, type GuestIdentity } from "../../lib/guest-identity";
 
 const VIEW_KEY = "baby-site-starter.registry-view";
@@ -536,18 +537,7 @@ export function RegistryPage() {
                 <article className="fund-card" key={fund.id}>
                   <h3>{fund.title}</h3>
                   <p>{fund.description}</p>
-                  <div className="progress-block">
-                    <div>
-                      <span
-                        style={{
-                          width: `${Math.min(100, (fund.currentAmount / fund.goalAmount) * 100)}%`,
-                        }}
-                      />
-                    </div>
-                    <small>
-                      ${fund.currentAmount} of ${fund.goalAmount}
-                    </small>
-                  </div>
+                  <FundProgress fund={fund} />
                   <a
                     className="button primary"
                     href={fund.paymentUrl}
@@ -610,5 +600,23 @@ export function RegistryPage() {
         </div>
       )}
     </main>
+  );
+}
+
+function FundProgress({ fund }: { fund: Fund }) {
+  const percent = fundProgress(fund);
+  return (
+    <div className="progress-block">
+      {percent !== null && (
+        <div>
+          <span style={{ width: `${percent}%` }} />
+        </div>
+      )}
+      <small>
+        {percent === null
+          ? `$${fund.currentAmount} raised so far`
+          : `$${fund.currentAmount} of $${fund.goalAmount}`}
+      </small>
+    </div>
   );
 }

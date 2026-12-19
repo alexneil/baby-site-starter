@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEMO_STATE } from "../src/config/defaults";
 import {
+  fundProgress,
   deriveRegistryStatus,
   filterRegistryItems,
   mergeGiftEdit,
@@ -71,5 +72,14 @@ describe("registry domain", () => {
     expect(mergeGiftEdit(live, { ...stale, quantityWanted: 1 }).quantityWanted).toBe(2);
     expect(mergeGiftEdit(live, { ...stale, status: "hidden" }).status).toBe("hidden");
     expect(mergeGiftEdit({ ...live, status: "hidden" }, stale).status).toBe("reserved");
+  });
+});
+
+describe("fund progress", () => {
+  it("caps at 100% and treats a zero goal as open-ended", () => {
+    expect(fundProgress({ goalAmount: 200, currentAmount: 50 })).toBe(25);
+    expect(fundProgress({ goalAmount: 200, currentAmount: 500 })).toBe(100);
+    expect(fundProgress({ goalAmount: 0, currentAmount: 0 })).toBeNull();
+    expect(fundProgress({ goalAmount: Number.NaN, currentAmount: 10 })).toBeNull();
   });
 });

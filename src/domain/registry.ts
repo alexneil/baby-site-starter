@@ -1,4 +1,4 @@
-import type { RegistryItem, RegistryStatus } from "./types";
+import type { Fund, RegistryItem, RegistryStatus } from "./types";
 
 export function remainingQuantity(item: RegistryItem): number {
   return Math.max(0, item.quantityWanted - item.quantityReserved - item.quantityPurchased);
@@ -124,4 +124,14 @@ export function mergeGiftEdit(current: RegistryItem | undefined, edit: RegistryI
   const hidden = edit.status === "hidden";
   merged.status = hidden ? "hidden" : deriveRegistryStatus({ ...merged, status: "available" });
   return merged;
+}
+
+/**
+ * Percent of a fund's goal raised, 0-100, or null when the fund has no goal
+ * (goal 0 means open-ended, so there is nothing to draw a bar against).
+ */
+export function fundProgress(fund: Pick<Fund, "goalAmount" | "currentAmount">): number | null {
+  if (!(fund.goalAmount > 0)) return null;
+  const raised = Math.max(0, fund.currentAmount || 0);
+  return Math.min(100, (raised / fund.goalAmount) * 100);
 }
