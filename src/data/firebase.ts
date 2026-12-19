@@ -18,6 +18,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -51,6 +52,7 @@ import type {
   SiteConfig,
   UploadedImage,
 } from "../domain/types";
+import { mergeGiftEdit } from "../domain/registry";
 import { AdapterError, type SiteDataAdapter } from "./adapter";
 
 type FirebaseEnv = {
@@ -325,11 +327,18 @@ export class FirebaseDataAdapter implements SiteDataAdapter {
   }
 
   async upsertGift(item: RegistryItem): Promise<void> {
-    await setDoc(
-      doc(this.db, "registry_items", item.id),
-      { ...item, updatedAt: serverTimestamp() },
-      { merge: true },
-    );
+    const target = doc(this.db, "registry_items", item.id);
+    // A transaction re-reads the live claim counts, so an edit made while a
+    // guest reserves the same gift can't reset its quantities.
+    await runTransaction(this.db, async (transaction) => {
+      const snapshot = await transaction.get(target);
+      const current = snapshot.exists()
+        ? ({ id: snapshot.id, ...snapshot.data() } as RegistryItem)
+        : undefined;
+      const { id: _id, ...fields } = mergeGiftEdit(current, item);
+      void _id;
+      transaction.set(target, { ...fields, updatedAt: serverTimestamp() }, { merge: true });
+    });
   }
 
   async deleteGift(itemId: string): Promise<void> {

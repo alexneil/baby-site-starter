@@ -37,8 +37,9 @@ async function claimGift(request: CallableRequest<GiftRequest>, purchased: boole
 
   await db.runTransaction(async (transaction) => {
     const itemSnapshot = await transaction.get(itemRef);
-    if (!itemSnapshot.exists) throw new HttpsError("not-found", "Gift not found.");
-    const item = itemSnapshot.data()!;
+    const item = itemSnapshot.data();
+    // Hidden gifts are unlisted, and their IDs are still public: refuse them here.
+    if (!item || item.status === "hidden") throw new HttpsError("not-found", "Gift not found.");
     const wanted = Number(item.quantityWanted ?? 1);
     const reserved = Number(item.quantityReserved ?? 0);
     const alreadyPurchased = Number(item.quantityPurchased ?? 0);

@@ -3,6 +3,7 @@ import { DEMO_STATE } from "../src/config/defaults";
 import {
   deriveRegistryStatus,
   filterRegistryItems,
+  mergeGiftEdit,
   registryProgress,
   remainingQuantity,
   searchRegistryItems,
@@ -58,5 +59,17 @@ describe("registry domain", () => {
     expect(highFirst.slice(0, 2)).toEqual(["carrier", "books"]);
     const needed = sortRegistryItems(DEMO_STATE.items, "most-needed").map((item) => item.id);
     expect(needed[0]).toBe("carrier");
+  });
+
+  it("keeps live claim counts when an admin saves a stale edit", () => {
+    const live = { ...DEMO_STATE.items[0], quantityWanted: 2, quantityReserved: 2 };
+    const stale = { ...live, title: "Renamed", quantityReserved: 0, status: "available" as const };
+    const saved = mergeGiftEdit(live, stale);
+    expect(saved.title).toBe("Renamed");
+    expect(saved.quantityReserved).toBe(2);
+    expect(saved.status).toBe("reserved");
+    expect(mergeGiftEdit(live, { ...stale, quantityWanted: 1 }).quantityWanted).toBe(2);
+    expect(mergeGiftEdit(live, { ...stale, status: "hidden" }).status).toBe("hidden");
+    expect(mergeGiftEdit({ ...live, status: "hidden" }, stale).status).toBe("reserved");
   });
 });

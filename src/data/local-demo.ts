@@ -1,5 +1,5 @@
 import { DEMO_STATE } from "../config/defaults";
-import { deriveRegistryStatus, remainingQuantity } from "../domain/registry";
+import { deriveRegistryStatus, mergeGiftEdit, remainingQuantity } from "../domain/registry";
 import type {
   Address,
   AppState,
@@ -124,7 +124,7 @@ export class LocalDemoDataAdapter implements SiteDataAdapter {
     if (validation) throw new AdapterError(validation, "invalid-argument");
     const quantity = Math.max(1, input.quantity ?? 1);
     const item = this.state.items.find((candidate) => candidate.id === itemId);
-    if (!item || remainingQuantity(item) < quantity)
+    if (!item || item.status === "hidden" || remainingQuantity(item) < quantity)
       throw new AdapterError("That gift was just claimed.", "unavailable");
 
     const token = crypto.randomUUID();
@@ -277,12 +277,10 @@ export class LocalDemoDataAdapter implements SiteDataAdapter {
   }
 
   async upsertGift(item: RegistryItem): Promise<void> {
-    const exists = this.state.items.some((candidate) => candidate.id === item.id);
+    const current = this.state.items.find((candidate) => candidate.id === item.id);
     this.commit({
       ...this.state,
-      items: exists
-        ? this.state.items.map((candidate) => (candidate.id === item.id ? item : candidate))
-        : [...this.state.items, item],
+      items: upsertById(this.state.items, mergeGiftEdit(current, item)),
     });
   }
 

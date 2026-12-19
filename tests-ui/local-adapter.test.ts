@@ -87,4 +87,11 @@ describe("LocalDemoDataAdapter", () => {
     expect(uploaded.path.startsWith("data:image/webp")).toBe(true);
     await expect(adapter.resolveImage(uploaded.path)).resolves.toBe(uploaded.path);
   });
+
+  it("refuses claims on hidden gifts", async () => {
+    const adapter = new LocalDemoDataAdapter();
+    const carrier = adapter.getSnapshot().items.find((item) => item.id === "carrier")!;
+    await adapter.upsertGift({ ...carrier, status: "hidden" });
+    await expect(adapter.reserveGift("carrier", { name: "Guest" })).rejects.toThrow();
+  });
 });

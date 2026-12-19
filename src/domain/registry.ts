@@ -103,3 +103,25 @@ export function sortRegistryItems(items: RegistryItem[], sort: RegistrySort): Re
     return openA - openB || compare[sort](a, b);
   });
 }
+
+/**
+ * Applies an admin's edit to a gift without trusting the edit's claim counts.
+ *
+ * Guests change `quantityReserved` and `quantityPurchased` through server
+ * transactions, possibly while the editor is open. The stored counts always
+ * win; the wanted quantity can't drop below them; and the status is derived
+ * again, keeping "hidden" only when the edit asks for it.
+ */
+export function mergeGiftEdit(current: RegistryItem | undefined, edit: RegistryItem): RegistryItem {
+  const quantityReserved = current?.quantityReserved ?? edit.quantityReserved;
+  const quantityPurchased = current?.quantityPurchased ?? edit.quantityPurchased;
+  const merged: RegistryItem = {
+    ...edit,
+    quantityReserved,
+    quantityPurchased,
+    quantityWanted: Math.max(1, edit.quantityWanted, quantityReserved + quantityPurchased),
+  };
+  const hidden = edit.status === "hidden";
+  merged.status = hidden ? "hidden" : deriveRegistryStatus({ ...merged, status: "available" });
+  return merged;
+}
