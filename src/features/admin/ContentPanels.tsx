@@ -216,11 +216,15 @@ export function FavorsPanel({ toast }: { toast: Toast }) {
   const { adapter, state } = useData();
   const [editing, setEditing] = useState<Favor>();
   const favors = [...state.favors].sort((a, b) => a.sortOrder - b.sortOrder);
+  // The newest live claim wins, so a reopened and re-claimed favor shows the
+  // current helper rather than whoever completed it last time.
   const claimFor = (favorId: string) =>
-    state.favorClaims.find(
-      (claim) =>
-        claim.favorId === favorId && (claim.status === "claimed" || claim.status === "completed"),
-    );
+    state.favorClaims
+      .filter(
+        (claim) =>
+          claim.favorId === favorId && (claim.status === "claimed" || claim.status === "completed"),
+      )
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
   const saveEdit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!editing?.title.trim()) return;

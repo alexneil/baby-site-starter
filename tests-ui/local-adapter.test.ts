@@ -94,4 +94,14 @@ describe("LocalDemoDataAdapter", () => {
     await adapter.upsertGift({ ...carrier, status: "hidden" });
     await expect(adapter.reserveGift("carrier", { name: "Guest" })).rejects.toThrow();
   });
+
+  it("keeps a favor's live status when an admin saves a stale edit", async () => {
+    const adapter = new LocalDemoDataAdapter();
+    const stale = adapter.getSnapshot().favors.find((favor) => favor.id === "meal")!;
+    await adapter.claimFavor("meal", { name: "Helper" });
+    await adapter.upsertFavor({ ...stale, title: "Bring soup" });
+    const saved = adapter.getSnapshot().favors.find((favor) => favor.id === "meal")!;
+    expect(saved.title).toBe("Bring soup");
+    expect(saved.status).toBe("claimed");
+  });
 });

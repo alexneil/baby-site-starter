@@ -412,8 +412,24 @@ export class FirebaseDataAdapter implements SiteDataAdapter {
     await deleteDoc(doc(this.db, "cash_funds", fundId));
   }
 
-  upsertFavor(favor: Favor): Promise<void> {
-    return this.put("favors", favor.id, favor);
+  async upsertFavor(favor: Favor): Promise<void> {
+    const target = doc(this.db, "favors", favor.id);
+    // Guests change a favor's status through a callable; an edit form opened
+    // before that claim must not write the old status back.
+    await runTransaction(this.db, async (transaction) => {
+      const snapshot = await transaction.get(target);
+      const { id: _id, ...fields } = favor;
+      void _id;
+      transaction.set(
+        target,
+        {
+          ...forWrite(fields as Record<string, unknown>),
+          status: snapshot.exists() ? snapshot.data().status : favor.status,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true },
+      );
+    });
   }
 
   async deleteFavor(favorId: string): Promise<void> {

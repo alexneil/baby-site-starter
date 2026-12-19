@@ -297,7 +297,9 @@ export class LocalDemoDataAdapter implements SiteDataAdapter {
   }
 
   async upsertFavor(favor: Favor): Promise<void> {
-    this.commit({ ...this.state, favors: upsertById(this.state.favors, favor) });
+    const current = this.state.favors.find((candidate) => candidate.id === favor.id);
+    const next = current ? { ...favor, status: current.status } : favor;
+    this.commit({ ...this.state, favors: upsertById(this.state.favors, next) });
   }
 
   async deleteFavor(favorId: string): Promise<void> {
