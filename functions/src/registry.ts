@@ -144,6 +144,33 @@ export const adminSettleReservation = onCall(async (request) => {
   );
 });
 
+export const adminSetFavorStatus = onCall(async (request) => {
+  requireAdmin(request);
+  const favorId = text(request.data.favorId, "Favor", 120, true);
+  const status = request.data.status;
+  if (status !== "open" && status !== "completed")
+    throw new HttpsError("invalid-argument", "Choose open or completed.");
+  const favorRef = db.collection("favors").doc(favorId);
+  const claims = db
+    .collection("favor_claims")
+    .where("favorId", "==", favorId)
+    .where("status", "==", "claimed");
+  // One transaction with claimFavor's: both touch the favor doc, so a guest
+  // claim can't slip in between reading the claims and reopening the favor.
+  await db.runTransaction(async (transaction) => {
+    const favor = await transaction.get(favorRef);
+    if (!favor.exists) throw new HttpsError("not-found", "That favor no longer exists.");
+    const open = await transaction.get(claims);
+    transaction.update(favorRef, { status, updatedAt: FieldValue.serverTimestamp() });
+    open.docs.forEach((claim) =>
+      transaction.update(claim.ref, {
+        status: status === "open" ? "cancelled" : "completed",
+        updatedAt: FieldValue.serverTimestamp(),
+      }),
+    );
+  });
+});
+
 export const markReservationPurchased = onCall((request) => manageReservation(request, true));
 export const releaseReservation = onCall((request) => manageReservation(request, false));
 

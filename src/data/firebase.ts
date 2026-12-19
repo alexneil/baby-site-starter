@@ -14,7 +14,6 @@ import {
   deleteField,
   doc,
   getDoc,
-  getDocs,
   getFirestore,
   onSnapshot,
   orderBy,
@@ -24,7 +23,6 @@ import {
   setDoc,
   updateDoc,
   where,
-  writeBatch,
   type DocumentData,
   type QueryDocumentSnapshot,
   type Unsubscribe,
@@ -445,23 +443,9 @@ export class FirebaseDataAdapter implements SiteDataAdapter {
     await deleteDoc(doc(this.db, "favors", favorId));
   }
 
-  async setFavorStatus(favorId: string, status: "open" | "completed"): Promise<void> {
-    const claims = await getDocs(
-      query(
-        collection(this.db, "favor_claims"),
-        where("favorId", "==", favorId),
-        where("status", "==", "claimed"),
-      ),
-    );
-    const batch = writeBatch(this.db);
-    batch.update(doc(this.db, "favors", favorId), { status, updatedAt: serverTimestamp() });
-    claims.docs.forEach((claim) =>
-      batch.update(claim.ref, {
-        status: status === "open" ? "cancelled" : "completed",
-        updatedAt: serverTimestamp(),
-      }),
-    );
-    await batch.commit();
+  setFavorStatus(favorId: string, status: "open" | "completed"): Promise<void> {
+    // Server-side so it serializes with guest claims (claimFavor).
+    return this.call("adminSetFavorStatus", { favorId, status });
   }
 
   async upsertMilestone(milestone: Milestone): Promise<void> {

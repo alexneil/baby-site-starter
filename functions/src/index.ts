@@ -29,6 +29,7 @@ import {
 import { parsePrice, privateIp, statusFor } from "./pure";
 import {
   addGuestbookNote,
+  adminSetFavorStatus,
   adminSettleReservation,
   claimFavor,
   markReservationPurchased,
@@ -42,6 +43,7 @@ import {
 export { parsePrice, privateIp } from "./pure";
 export {
   addGuestbookNote,
+  adminSetFavorStatus,
   adminSettleReservation,
   claimFavor,
   markReservationPurchased,

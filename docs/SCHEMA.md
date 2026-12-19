@@ -24,6 +24,6 @@
 
 ## Callable interface
 
-Guest/public actions are `unlockSite`, `reserveGift`, `purchaseGiftDirectly`, `markReservationPurchased`, `releaseReservation`, `claimFavor`, `submitRsvp`, `addGuestbookNote`, and `recordAddressView`. `fetchProductMetadata` (the admin "Fill from link" button) and `adminSettleReservation` (admin "Mark bought" and "Release") are admin-only. The importer rejects private-network destinations. Settling a reservation runs in a transaction so gift quantities never drift.
+Guest/public actions are `unlockSite`, `reserveGift`, `purchaseGiftDirectly`, `markReservationPurchased`, `releaseReservation`, `claimFavor`, `submitRsvp`, `addGuestbookNote`, and `recordAddressView`. `fetchProductMetadata` (the admin "Fill from link" button) `adminSettleReservation` (admin "Mark bought" and "Release"), and `adminSetFavorStatus` (admin "Done" and "Reopen" on favors) are admin-only. The importer rejects private-network destinations. Settling a reservation runs in a transaction so gift quantities never drift, and changing a favor's status shares a transaction boundary with `claimFavor` so a guest claim is never orphaned.
 
 Other admin changes (gifts, funds, favors, milestones, guestbook moderation, RSVPs, thank-you checkboxes, the shipping address, settings) use direct Firestore writes protected by the `admin` custom claim.
