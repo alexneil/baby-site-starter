@@ -23,6 +23,9 @@ jobs:
       - run: npm ci --prefix functions
       - run: npm run check
       - uses: gitleaks/gitleaks-action@v2
+        env:
+          # Required by gitleaks-action to scan pull request commits.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   backend:
     runs-on: ubuntu-latest
