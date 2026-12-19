@@ -83,10 +83,15 @@ export function privateIp(address: string): boolean {
   );
 }
 
-/** Resolves `raw` against `base` and keeps it only if it is http(s). */
+/**
+ * Resolves `raw` against `base` and keeps it only if it is http(s). Empty
+ * input stays empty: resolving "" would otherwise return the base itself.
+ */
 export function httpUrl(raw: string, base?: string | URL): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
   try {
-    const url = new URL(raw.trim(), base);
+    const url = new URL(trimmed, base);
     return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : "";
   } catch {
     return "";

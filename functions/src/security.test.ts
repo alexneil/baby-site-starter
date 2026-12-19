@@ -51,6 +51,8 @@ describe("function security helpers", () => {
     expect(httpUrl("javascript:alert(1)")).toBe("");
     expect(httpUrl(" JAVASCRIPT:alert(1)", "https://shop.example/p")).toBe("");
     expect(httpUrl("data:text/html,hi")).toBe("");
+    expect(httpUrl("", "https://shop.example/p")).toBe("");
+    expect(httpUrl("  ", "https://shop.example/p")).toBe("");
     expect(httpUrl("/p/1", "https://shop.example/x")).toBe("https://shop.example/p/1");
     expect(httpUrl("https://shop.example/p")).toBe("https://shop.example/p");
   });
