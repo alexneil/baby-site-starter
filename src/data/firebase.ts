@@ -443,9 +443,13 @@ export class FirebaseDataAdapter implements SiteDataAdapter {
     await deleteDoc(doc(this.db, "favors", favorId));
   }
 
-  setFavorStatus(favorId: string, status: "open" | "completed"): Promise<void> {
+  setFavorStatus(
+    favorId: string,
+    status: "open" | "completed",
+    seenClaimId?: string,
+  ): Promise<void> {
     // Server-side so it serializes with guest claims (claimFavor).
-    return this.call("adminSetFavorStatus", { favorId, status });
+    return this.call("adminSetFavorStatus", { favorId, status, claimId: seenClaimId ?? null });
   }
 
   async upsertMilestone(milestone: Milestone): Promise<void> {

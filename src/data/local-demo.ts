@@ -309,7 +309,20 @@ export class LocalDemoDataAdapter implements SiteDataAdapter {
     });
   }
 
-  async setFavorStatus(favorId: string, status: "open" | "completed"): Promise<void> {
+  async setFavorStatus(
+    favorId: string,
+    status: "open" | "completed",
+    seenClaimId?: string,
+  ): Promise<void> {
+    const unseen = this.state.favorClaims.some(
+      (claim) =>
+        claim.favorId === favorId && claim.status === "claimed" && claim.id !== seenClaimId,
+    );
+    if (unseen) {
+      throw new AdapterError(
+        "A guest just claimed this favor. Check the new claim before changing it.",
+      );
+    }
     const claimStatus = status === "open" ? ("cancelled" as const) : ("completed" as const);
     this.commit({
       ...this.state,

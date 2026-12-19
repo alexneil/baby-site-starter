@@ -42,7 +42,12 @@ export interface SiteDataAdapter {
   upsertFavor(favor: Favor): Promise<void>;
   deleteFavor(favorId: string): Promise<void>;
   /** Complete a claimed favor, or reopen it and cancel its active claim. */
-  setFavorStatus(favorId: string, status: "open" | "completed"): Promise<void>;
+  /** `seenClaimId` is the claim the admin was shown, so a newer guest claim is never overwritten. */
+  setFavorStatus(
+    favorId: string,
+    status: "open" | "completed",
+    seenClaimId?: string,
+  ): Promise<void>;
   upsertMilestone(milestone: Milestone): Promise<void>;
   deleteMilestone(milestoneId: string): Promise<void>;
   deleteGuestbookNote(noteId: string): Promise<void>;

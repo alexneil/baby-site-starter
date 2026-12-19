@@ -282,7 +282,7 @@ export function FavorsPanel({ toast }: { toast: Toast }) {
                     onClick={() =>
                       attempt(
                         toast,
-                        () => adapter.setFavorStatus(favor.id, "completed"),
+                        () => adapter.setFavorStatus(favor.id, "completed", claim?.id),
                         "Marked done",
                       )
                     }
@@ -295,7 +295,11 @@ export function FavorsPanel({ toast }: { toast: Toast }) {
                     className="text-button"
                     type="button"
                     onClick={() =>
-                      attempt(toast, () => adapter.setFavorStatus(favor.id, "open"), "Reopened")
+                      attempt(
+                        toast,
+                        () => adapter.setFavorStatus(favor.id, "open", claim?.id),
+                        "Reopened",
+                      )
                     }
                   >
                     Reopen

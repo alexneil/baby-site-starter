@@ -109,8 +109,8 @@ export class FirebaseProxyDataAdapter implements SiteDataAdapter {
   deleteFavor(favorId: string) {
     return this.run((adapter) => adapter.deleteFavor(favorId));
   }
-  setFavorStatus(favorId: string, status: "open" | "completed") {
-    return this.run((adapter) => adapter.setFavorStatus(favorId, status));
+  setFavorStatus(favorId: string, status: "open" | "completed", seenClaimId?: string) {
+    return this.run((adapter) => adapter.setFavorStatus(favorId, status, seenClaimId));
   }
   upsertMilestone(milestone: Milestone) {
     return this.run((adapter) => adapter.upsertMilestone(milestone));

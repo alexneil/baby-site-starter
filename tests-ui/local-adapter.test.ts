@@ -63,7 +63,7 @@ describe("LocalDemoDataAdapter", () => {
       adapter.getSnapshot().reservations.find((r) => r.id === "demo-purchase")?.thankedAt,
     ).toBeTruthy();
     await adapter.claimFavor("meal", { name: "Helper" });
-    await adapter.setFavorStatus("meal", "open");
+    await adapter.setFavorStatus("meal", "open", adapter.getSnapshot().favorClaims[0].id);
     const state = adapter.getSnapshot();
     expect(state.favors.find((favor) => favor.id === "meal")?.status).toBe("open");
     expect(state.favorClaims[0].status).toBe("cancelled");
@@ -103,5 +103,16 @@ describe("LocalDemoDataAdapter", () => {
     const saved = adapter.getSnapshot().favors.find((favor) => favor.id === "meal")!;
     expect(saved.title).toBe("Bring soup");
     expect(saved.status).toBe("claimed");
+  });
+
+  it("refuses a stale reopen that would cancel a claim the admin never saw", async () => {
+    const adapter = new LocalDemoDataAdapter();
+    await adapter.claimFavor("meal", { name: "First" });
+    const seen = adapter.getSnapshot().favorClaims[0].id;
+    await adapter.setFavorStatus("meal", "open", seen);
+    await adapter.claimFavor("meal", { name: "Second" });
+    await expect(adapter.setFavorStatus("meal", "open", seen)).rejects.toThrow(/just claimed/);
+    const live = adapter.getSnapshot().favorClaims.find((claim) => claim.giverName === "Second");
+    expect(live?.status).toBe("claimed");
   });
 });

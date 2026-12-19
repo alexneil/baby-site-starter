@@ -150,6 +150,10 @@ export const adminSetFavorStatus = onCall(async (request) => {
   const status = request.data.status;
   if (status !== "open" && status !== "completed")
     throw new HttpsError("invalid-argument", "Choose open or completed.");
+  // The claim the admin was looking at. Any other active claim is one they
+  // never saw (a guest claimed after a first reopen), so it must not be touched.
+  const seenClaimId =
+    request.data.claimId == null ? null : text(request.data.claimId, "Claim", 120, true);
   const favorRef = db.collection("favors").doc(favorId);
   const claims = db
     .collection("favor_claims")
@@ -161,6 +165,14 @@ export const adminSetFavorStatus = onCall(async (request) => {
     const favor = await transaction.get(favorRef);
     if (!favor.exists) throw new HttpsError("not-found", "That favor no longer exists.");
     const open = await transaction.get(claims);
+    if (open.docs.some((claim) => claim.id !== seenClaimId)) {
+      throw new HttpsError(
+        "failed-precondition",
+        "A guest just claimed this favor. Check the new claim before changing it.",
+      );
+    }
+    // A repeated click after the first one landed changes nothing.
+    if (favor.data()?.status === status && open.empty) return;
     transaction.update(favorRef, { status, updatedAt: FieldValue.serverTimestamp() });
     open.docs.forEach((claim) =>
       transaction.update(claim.ref, {
