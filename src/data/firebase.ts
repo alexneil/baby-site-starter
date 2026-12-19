@@ -30,7 +30,14 @@ import {
   type Unsubscribe,
 } from "firebase/firestore";
 import { getFunctions, httpsCallable } from "firebase/functions";
-import { getBlob, getDownloadURL, getStorage, ref, uploadBytes } from "firebase/storage";
+import {
+  deleteObject,
+  getBlob,
+  getDownloadURL,
+  getStorage,
+  ref,
+  uploadBytes,
+} from "firebase/storage";
 import { DEFAULT_CONFIG } from "../config/defaults";
 import type {
   Address,
@@ -457,12 +464,36 @@ export class FirebaseDataAdapter implements SiteDataAdapter {
     await batch.commit();
   }
 
-  upsertMilestone(milestone: Milestone): Promise<void> {
-    return this.put("milestones", milestone.id, milestone);
+  async upsertMilestone(milestone: Milestone): Promise<void> {
+    const previous = await this.milestoneImage(milestone.id);
+    await this.put("milestones", milestone.id, milestone);
+    // A replaced or removed photo would otherwise stay readable to guests.
+    if (previous && previous !== milestone.imagePath) await this.removeImage(previous);
   }
 
   async deleteMilestone(milestoneId: string): Promise<void> {
+    const previous = await this.milestoneImage(milestoneId);
     await deleteDoc(doc(this.db, "milestones", milestoneId));
+    if (previous) await this.removeImage(previous);
+  }
+
+  private async milestoneImage(milestoneId: string): Promise<string | undefined> {
+    const snapshot = await getDoc(doc(this.db, "milestones", milestoneId));
+    const path: unknown = snapshot.exists() ? snapshot.data().imagePath : undefined;
+    return typeof path === "string" && path.startsWith("milestones/") ? path : undefined;
+  }
+
+  /**
+   * Best-effort cleanup after the record no longer points at the photo. A
+   * failure here leaves an orphan but must not undo or fail the save.
+   */
+  private async removeImage(path: string): Promise<void> {
+    this.imageUrls.delete(path);
+    try {
+      await deleteObject(ref(this.storage, path));
+    } catch (error) {
+      console.warn(`Could not delete ${path}`, error);
+    }
   }
 
   async deleteGuestbookNote(noteId: string): Promise<void> {

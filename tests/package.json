@@ -2,7 +2,7 @@
   "name": "baby-site-starter-rules-tests",
   "private": true,
   "scripts": {
-    "test:rules": "PATH=/opt/homebrew/opt/openjdk@21/bin:/usr/local/opt/openjdk@21/bin:$PATH firebase --config ../firebase.json emulators:exec --only firestore --project rules-test 'node firestore.rules.test.mjs'"
+    "test:rules": "PATH=/opt/homebrew/opt/openjdk@21/bin:/usr/local/opt/openjdk@21/bin:$PATH firebase --config ../firebase.json emulators:exec --only firestore,storage --project rules-test 'node firestore.rules.test.mjs && node storage.rules.test.mjs'"
   },
   "dependencies": {
     "@firebase/rules-unit-testing": "^5.0.0",

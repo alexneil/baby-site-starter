@@ -34,6 +34,8 @@ firebase deploy --only firestore:rules,firestore:indexes,storage:rules,functions
 
 Admin photos are resized in the browser (long edge 1,200 px for gifts, 1,600 px for milestones), re-encoded as WebP or JPEG, and uploaded without EXIF or GPS metadata. Storage rules accept images under 5 MB (gifts) and 10 MB (milestones) from admins only.
 
+When a milestone photo is replaced, removed, or its milestone deleted, the admin page deletes the old file so guests can no longer fetch it. Gift photos are public catalog images and are not cleaned up yet.
+
 Milestone photos are downloaded as authenticated bytes, which needs a CORS policy on the bucket. Copy `storage.cors.example.json`, replace the example origins with your domain, and apply it once:
 
 ```bash
