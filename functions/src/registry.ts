@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { FieldValue, Timestamp } from "firebase-admin/firestore";
+import { FieldValue, Timestamp, type DocumentReference } from "firebase-admin/firestore";
 import { HttpsError, onCall, type CallableRequest } from "firebase-functions/v2/https";
 import {
   db,
@@ -96,7 +96,7 @@ async function manageReservation(
  * token hash is removed because the link has done its job.
  */
 async function settleReservation(
-  reservationRef: FirebaseFirestore.DocumentReference,
+  reservationRef: DocumentReference,
   purchase: boolean,
 ): Promise<void> {
   await db.runTransaction(async (transaction) => {
