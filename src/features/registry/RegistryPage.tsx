@@ -112,7 +112,8 @@ function GiftForm({ item, onClose }: { item: RegistryItem; onClose: () => void }
   const [result, setResult] = useState<{ token: string; reservedUntil?: string }>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const max = remainingQuantity(item);
+  // One claim covers at most 10 units, matching validation and the callable.
+  const max = Math.min(remainingQuantity(item), 10);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();

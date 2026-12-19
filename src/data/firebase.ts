@@ -215,7 +215,9 @@ export class FirebaseDataAdapter implements SiteDataAdapter {
   }
 
   private startSubscriptions(role: Role): void {
+    // A role change re-reads the config; until it arrives, forms must wait.
     this.familyConfig = undefined;
+    this.patch({ configReady: false });
     this.subscriptions.forEach((unsubscribe) => unsubscribe());
     this.subscriptions = [];
     const listen = <T>(path: string, field: keyof AppState, sort?: string) => {
