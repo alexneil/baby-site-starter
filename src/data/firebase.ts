@@ -495,7 +495,11 @@ export class FirebaseDataAdapter implements SiteDataAdapter {
     try {
       await uploadBytes(target, image, {
         contentType: image.type,
-        cacheControl: "public, max-age=31536000, immutable",
+        // Milestone photos are guest-only: a shared cache must never reuse them.
+        cacheControl:
+          folder === "registry-items"
+            ? "public, max-age=31536000, immutable"
+            : "private, max-age=31536000, immutable",
       });
     } catch (error) {
       throw new AdapterError(messageFrom(error));

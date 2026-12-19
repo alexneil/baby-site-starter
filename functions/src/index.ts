@@ -26,7 +26,7 @@ import {
   safeEqual,
   text,
 } from "./shared";
-import { parsePrice, privateIp } from "./pure";
+import { parsePrice, privateIp, statusFor } from "./pure";
 import {
   addGuestbookNote,
   adminSettleReservation,
@@ -87,12 +87,8 @@ export const expireReservations = onSchedule("every 30 minutes", async () => {
         const purchased = Number(gift.quantityPurchased ?? 0);
         transaction.update(itemRef, {
           quantityReserved: reserved,
-          status:
-            purchased >= wanted
-              ? "purchased"
-              : reserved + purchased >= wanted
-                ? "reserved"
-                : "available",
+          // An admin may have hidden the gift while it was reserved; keep it hidden.
+          status: gift.status === "hidden" ? "hidden" : statusFor(wanted, reserved, purchased),
           updatedAt: FieldValue.serverTimestamp(),
         });
       }
