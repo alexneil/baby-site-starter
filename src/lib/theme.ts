@@ -10,13 +10,23 @@ export function initialTheme(stored: string | null, prefersDark: boolean): Theme
   return prefersDark ? "dark" : "light";
 }
 
-export function readTheme(): Theme {
-  let stored: string | null = null;
+function storedTheme(): string | null {
   try {
-    stored = localStorage.getItem(THEME_KEY);
+    return localStorage.getItem(THEME_KEY);
   } catch {
     // Storage blocked: fall back to the OS preference.
+    return null;
   }
+}
+
+/** True once the visitor has picked a theme with the toggle. */
+export function hasSavedTheme(): boolean {
+  const stored = storedTheme();
+  return stored === "light" || stored === "dark";
+}
+
+export function readTheme(): Theme {
+  const stored = storedTheme();
   const prefersDark =
     typeof window.matchMedia === "function" &&
     window.matchMedia("(prefers-color-scheme: dark)").matches;

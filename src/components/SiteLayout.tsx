@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useData } from "../data/context";
-import { applyTheme, readTheme, type Theme } from "../lib/theme";
+import { applyTheme, hasSavedTheme, readTheme, type Theme } from "../lib/theme";
 
 function DemoBanner() {
   const { adapter, state } = useData();
@@ -40,6 +40,17 @@ export function SiteLayout({ children }: { children: ReactNode }) {
   useEffect(() => {
     applyTheme(theme, false);
   }, [theme]);
+
+  // Keep following the OS (e.g. sunset auto-switch) until the visitor picks one.
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const query = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = (event: MediaQueryListEvent) => {
+      if (!hasSavedTheme()) setTheme(event.matches ? "dark" : "light");
+    };
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
 
   useEffect(() => {
     window.scrollTo(0, 0);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkImageFile, fitWithin } from "../src/lib/image-upload";
-import { initialTheme } from "../src/lib/theme";
+import { applyTheme, hasSavedTheme, initialTheme, THEME_KEY } from "../src/lib/theme";
 
 describe("photo preparation", () => {
   it("scales the long edge down and never scales up", () => {
@@ -22,5 +22,16 @@ describe("theme preference", () => {
     expect(initialTheme("dark", false)).toBe("dark");
     expect(initialTheme(null, true)).toBe("dark");
     expect(initialTheme("bogus", false)).toBe("light");
+  });
+});
+
+describe("saved theme", () => {
+  it("counts only an explicit, persisted choice as saved", () => {
+    localStorage.removeItem(THEME_KEY);
+    applyTheme("dark", false);
+    expect(hasSavedTheme()).toBe(false);
+    applyTheme("dark");
+    expect(hasSavedTheme()).toBe(true);
+    localStorage.removeItem(THEME_KEY);
   });
 });
