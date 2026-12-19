@@ -15,6 +15,7 @@ import {
 } from "../../domain/registry";
 import type { Fund, GiftInput, RegistryItem } from "../../domain/types";
 import { useGuestIdentity, type GuestIdentity } from "../../lib/guest-identity";
+import { safeHref } from "../../lib/safe-url";
 
 const VIEW_KEY = "baby-site-starter.registry-view";
 type RegistryView = "grid" | "list";
@@ -355,8 +356,8 @@ function GiftCard({
               {item.status === "purchased" ? "Purchased—thank you" : "Reserved"}
             </button>
           )}
-          {item.productUrl && (
-            <a className="button" href={item.productUrl} target="_blank" rel="noreferrer">
+          {safeHref(item.productUrl) && (
+            <a className="button" href={safeHref(item.productUrl)} target="_blank" rel="noreferrer">
               View item ↗
             </a>
           )}
@@ -538,14 +539,16 @@ export function RegistryPage() {
                   <h3>{fund.title}</h3>
                   <p>{fund.description}</p>
                   <FundProgress fund={fund} />
-                  <a
-                    className="button primary"
-                    href={fund.paymentUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Give via {fund.method} ↗
-                  </a>
+                  {safeHref(fund.paymentUrl) && (
+                    <a
+                      className="button primary"
+                      href={safeHref(fund.paymentUrl)}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Give via {fund.method} ↗
+                    </a>
+                  )}
                 </article>
               ))}
             </div>

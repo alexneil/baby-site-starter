@@ -26,7 +26,7 @@ import {
   safeEqual,
   text,
 } from "./shared";
-import { parsePrice, privateIp, statusFor } from "./pure";
+import { httpUrl, parsePrice, privateIp, statusFor } from "./pure";
 import {
   addGuestbookNote,
   adminSetFavorStatus,
@@ -40,7 +40,7 @@ import {
   submitRsvp,
 } from "./registry";
 
-export { parsePrice, privateIp } from "./pure";
+export { httpUrl, parsePrice, privateIp } from "./pure";
 export {
   addGuestbookNote,
   adminSetFavorStatus,
@@ -277,14 +277,16 @@ export async function fetchMetadata(rawUrl: string) {
       $(`meta[property="${name}"],meta[name="${name}"]`).first().attr("content") ?? "";
     return {
       title: text(meta("og:title") || $("title").first().text(), "Title", 240),
-      imageUrl: text(meta("og:image"), "Image URL", 1_500),
+      // Page metadata is attacker-controlled: only http(s) links may reach
+      // the registry, never javascript: or data: URLs.
+      imageUrl: text(httpUrl(meta("og:image"), url), "Image URL", 1_500),
       retailerName: text(
         meta("og:site_name") || url.hostname.replace(/^www\./, ""),
         "Retailer",
         120,
       ),
       price: parsePrice(meta("product:price:amount") || meta("og:price:amount")),
-      canonicalUrl: text(meta("og:url") || url.toString(), "Canonical URL", 1_500),
+      canonicalUrl: text(httpUrl(meta("og:url"), url) || url.toString(), "Canonical URL", 1_500),
       description: text(meta("og:description"), "Description", 500),
     };
   }
