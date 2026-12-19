@@ -1,6 +1,5 @@
 import crypto from "node:crypto";
 import dns from "node:dns/promises";
-import net from "node:net";
 import * as cheerio from "cheerio";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { logger } from "firebase-functions";
@@ -27,6 +26,7 @@ import {
   safeEqual,
   text,
 } from "./shared";
+import { parsePrice, privateIp } from "./pure";
 import {
   addGuestbookNote,
   adminSettleReservation,
@@ -39,6 +39,7 @@ import {
   submitRsvp,
 } from "./registry";
 
+export { parsePrice, privateIp } from "./pure";
 export {
   addGuestbookNote,
   adminSettleReservation,
@@ -246,39 +247,12 @@ export const onRsvpCreated = onDocumentCreated(
   },
 );
 
-export function privateIp(address: string): boolean {
-  if (net.isIPv4(address)) {
-    const [a, b] = address.split(".").map(Number);
-    return (
-      a === 10 ||
-      a === 127 ||
-      a === 0 ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168)
-    );
-  }
-  const lower = address.toLowerCase();
-  return (
-    lower === "::1" || lower.startsWith("fc") || lower.startsWith("fd") || lower.startsWith("fe80:")
-  );
-}
-
 async function assertPublicUrl(url: URL): Promise<void> {
   if (!/^https?:$/.test(url.protocol) || url.username || url.password)
     throw new Error("Only public http/https URLs are supported.");
   const results = await dns.lookup(url.hostname, { all: true });
   if (!results.length || results.some((result) => privateIp(result.address)))
     throw new Error("Private-network URLs are not supported.");
-}
-
-/** Reads a store's Open Graph price ("1,299.00", "$24.99") as a number. */
-export function parsePrice(raw: string): number | undefined {
-  const cleaned = raw.replace(/[^0-9.,]/g, "").replace(/,(?=\d{3}(\D|$))/g, "");
-  const value = Number(cleaned.replace(",", "."));
-  return Number.isFinite(value) && value > 0 && value < 100_000
-    ? Math.round(value * 100) / 100
-    : undefined;
 }
 
 export async function fetchMetadata(rawUrl: string) {

@@ -11,6 +11,9 @@ import {
   requireGuest,
   text,
 } from "./shared";
+import { statusFor } from "./pure";
+
+export { statusFor };
 
 type GiftRequest = {
   itemId?: unknown;
@@ -19,16 +22,6 @@ type GiftRequest = {
   message?: unknown;
   quantity?: unknown;
 };
-
-export function statusFor(
-  wanted: number,
-  reserved: number,
-  purchased: number,
-): "available" | "reserved" | "purchased" {
-  if (purchased >= wanted) return "purchased";
-  if (reserved + purchased >= wanted) return "reserved";
-  return "available";
-}
 
 async function claimGift(request: CallableRequest<GiftRequest>, purchased: boolean) {
   await rateLimit(request, purchased ? "purchase" : "reserve", 20, 15 * 60_000);
