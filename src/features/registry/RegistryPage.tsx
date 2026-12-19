@@ -135,6 +135,21 @@ function GiftForm({ item, onClose }: { item: RegistryItem; onClose: () => void }
     }
   };
 
+  // A reservation can expire or be settled elsewhere; say so instead of
+  // failing silently and leaving stale buttons.
+  const manage = async (action: (token: string) => Promise<void>, token: string) => {
+    setBusy(true);
+    setError("");
+    try {
+      await action(token);
+      onClose();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not update this reservation.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (result) {
     return (
       <div className="confirmation">
@@ -150,18 +165,27 @@ function GiftForm({ item, onClose }: { item: RegistryItem; onClose: () => void }
             <button
               className="button primary"
               type="button"
-              onClick={() => adapter.markReservationPurchased(result.token).then(onClose)}
+              disabled={busy}
+              onClick={() =>
+                manage((token) => adapter.markReservationPurchased(token), result.token)
+              }
             >
               I bought it
             </button>
             <button
               className="button"
               type="button"
-              onClick={() => adapter.releaseReservation(result.token).then(onClose)}
+              disabled={busy}
+              onClick={() => manage((token) => adapter.releaseReservation(token), result.token)}
             >
               Release it
             </button>
           </div>
+        )}
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
         )}
         <button className="text-button" type="button" onClick={onClose}>
           Done

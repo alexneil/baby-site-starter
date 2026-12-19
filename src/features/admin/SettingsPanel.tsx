@@ -69,6 +69,7 @@ function SettingsForm({ toast }: { toast: Toast }) {
             <Field
               label="Due date"
               type="date"
+              required
               value={config.dueDate}
               onChange={(event) => update("dueDate", event.target.value)}
             />
