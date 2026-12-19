@@ -3,7 +3,7 @@
 ## Public documents
 
 - `config/public`: site identity, registry copy, theme, password hint, and feature flags. Never store a venue address or private family copy here.
-- `registry_items/{id}`: catalog metadata (including an optional public `imageUrl` under the `registry-items/` Storage folder) plus `quantityWanted`, `quantityReserved`, `quantityPurchased`, derived `status`, and `sortOrder`.
+- `registry_items/{id}`: catalog metadata (including an optional public `imageUrl` under the `registry-items/` Storage folder) plus `quantityWanted`, `quantityReserved`, `quantityPurchased`, derived `status`, and `sortOrder`. Gifts with status `hidden` are readable by admins only; non-admin list queries must filter on the visible statuses (`status in [available, reserved, purchased]`, backed by a composite index with `sortOrder`).
 - `cash_funds/{id}`: title, description, progress amounts, payment URL, method, and order.
 - `favors/{id}`: public definition and aggregate status only.
 

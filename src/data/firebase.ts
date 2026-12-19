@@ -230,7 +230,21 @@ export class FirebaseDataAdapter implements SiteDataAdapter {
       );
     };
 
-    listen<RegistryItem>("registry_items", "items", "sortOrder");
+    if (role === "admin") {
+      listen<RegistryItem>("registry_items", "items", "sortOrder");
+    } else {
+      // Rules hide "hidden" gifts from non-admins, so the query must say so too.
+      this.subscriptions.push(
+        onSnapshot(
+          query(
+            collection(this.db, "registry_items"),
+            where("status", "in", ["available", "reserved", "purchased"]),
+            orderBy("sortOrder"),
+          ),
+          (snapshot) => this.patch({ items: rows<RegistryItem>(snapshot).map(plainDates) }),
+        ),
+      );
+    }
     listen<Fund>("cash_funds", "funds", "sortOrder");
     listen<Favor>("favors", "favors", "sortOrder");
     this.subscriptions.push(

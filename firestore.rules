@@ -11,7 +11,12 @@ service cloud.firestore {
     // Intentionally public catalog and presentation data. All browser writes
     // are blocked; guest mutations use validated callable functions.
     match /config/public { allow read: if true; allow write: if admin(); }
-    match /registry_items/{id} { allow read: if true; allow write: if admin(); }
+    // Hidden gifts are readable by admins only. Guest list queries must filter
+    // on the visible statuses (as the app does) or the rules reject them.
+    match /registry_items/{id} {
+      allow read: if admin() || resource.data.status in ['available', 'reserved', 'purchased'];
+      allow write: if admin();
+    }
     match /cash_funds/{id} { allow read: if true; allow write: if admin(); }
     match /favors/{id} { allow read: if true; allow write: if admin(); }
 
