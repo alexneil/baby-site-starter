@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useData } from "../data/context";
+import { applyTheme, hasSavedTheme, readTheme, type Theme } from "../lib/theme";
 
 function DemoBanner() {
   const { adapter, state } = useData();
@@ -27,12 +28,29 @@ export function SiteLayout({ children }: { children: ReactNode }) {
   const { state } = useData();
   const { pathname } = useLocation();
   const sourceUrl = import.meta.env.VITE_SOURCE_URL;
-  const [dark, setDark] = useState(() => localStorage.getItem("baby-site-theme") === "dark");
+  const [theme, setTheme] = useState<Theme>(readTheme);
+  const dark = theme === "dark";
+  // Only an explicit click is saved; until then the site keeps following the OS.
+  const toggleTheme = () => {
+    const next = dark ? "light" : "dark";
+    applyTheme(next);
+    setTheme(next);
+  };
 
   useEffect(() => {
-    document.documentElement.dataset.theme = dark ? "dark" : "light";
-    localStorage.setItem("baby-site-theme", dark ? "dark" : "light");
-  }, [dark]);
+    applyTheme(theme, false);
+  }, [theme]);
+
+  // Keep following the OS (e.g. sunset auto-switch) until the visitor picks one.
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const query = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = (event: MediaQueryListEvent) => {
+      if (!hasSavedTheme()) setTheme(event.matches ? "dark" : "light");
+    };
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -51,7 +69,12 @@ export function SiteLayout({ children }: { children: ReactNode }) {
           {features.home && <NavLink to="/">Home</NavLink>}
           {features.shower && <NavLink to="/shower">Shower</NavLink>}
           {features.registry && <NavLink to="/registry">Registry</NavLink>}
-          <button className="theme-button" type="button" onClick={() => setDark((value) => !value)}>
+          <button
+            className="theme-button"
+            type="button"
+            aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
+            onClick={toggleTheme}
+          >
             {dark ? "Light" : "Dark"}
           </button>
         </nav>

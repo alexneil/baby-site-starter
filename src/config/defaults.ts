@@ -42,6 +42,7 @@ export const DEFAULT_CONFIG: SiteConfig = {
 
 export const DEMO_STATE: AppState = {
   ready: true,
+  configReady: true,
   mode: "demo",
   role: "admin",
   config: DEFAULT_CONFIG,
@@ -123,6 +124,18 @@ export const DEMO_STATE: AppState = {
       quantity: 1,
       reservedUntil: "2027-01-01T00:00:00.000Z",
       createdAt: "2026-12-01T00:00:00.000Z",
+    },
+    {
+      id: "demo-purchase",
+      itemId: "sleep-sack",
+      giverName: "Demo Grandparent",
+      giverEmail: "grandparent@example.com",
+      message: "For warm, sleepy nights.",
+      status: "purchased",
+      quantity: 2,
+      purchasedAt: "2026-11-20T00:00:00.000Z",
+      thankedAt: null,
+      createdAt: "2026-11-20T00:00:00.000Z",
     },
   ],
   funds: [

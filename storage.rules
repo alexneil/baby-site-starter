@@ -10,15 +10,19 @@ service firebase.storage {
 
     match /registry-items/{allPaths=**} {
       allow read: if true;
-      allow write: if admin()
+      allow create, update: if admin()
         && request.resource.size < 5 * 1024 * 1024
         && request.resource.contentType.matches('image/(jpeg|png|webp|avif)');
+      // Delete has no incoming file, so it can't share the size/type checks.
+      allow delete: if admin();
     }
     match /milestones/{allPaths=**} {
       allow read: if guest();
-      allow write: if admin()
+      allow create, update: if admin()
         && request.resource.size < 10 * 1024 * 1024
         && request.resource.contentType.matches('image/(jpeg|png|webp|avif)');
+      // Delete has no incoming file, so it can't share the size/type checks.
+      allow delete: if admin();
     }
   }
 }

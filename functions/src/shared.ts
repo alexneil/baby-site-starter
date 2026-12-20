@@ -5,6 +5,8 @@ import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { defineSecret } from "firebase-functions/params";
 import { HttpsError, type CallableRequest } from "firebase-functions/v2/https";
 
+export { hashToken, safeEqual } from "./pure";
+
 initializeApp();
 
 export const db = getFirestore();
@@ -48,16 +50,6 @@ export function requireGuest(request: CallableRequest): void {
 
 export function requireAdmin(request: CallableRequest): void {
   if (request.auth?.token.admin !== true) throw new HttpsError("permission-denied", "Admins only.");
-}
-
-export function hashToken(token: string): string {
-  return crypto.createHash("sha256").update(`reservation:${token}`).digest("hex");
-}
-
-export function safeEqual(left: string, right: string): boolean {
-  const a = Buffer.from(left);
-  const b = Buffer.from(right);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
 function callerKey(request: CallableRequest, action: string): string {

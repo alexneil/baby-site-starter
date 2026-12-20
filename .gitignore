@@ -6,6 +6,8 @@ test-results/
 .env
 .env.local
 .env.*.local
+# Family names and domains for `npm run audit:content`; must never be committed.
+.sensitive-terms.local
 .firebaserc
 .firebase/
 .wrangler/
@@ -20,3 +22,6 @@ tests/node_modules/
 .DS_Store
 *.tsbuildinfo
 .vercel
+
+# Deployment-specific bucket CORS (copy from storage.cors.example.json)
+storage.cors.json

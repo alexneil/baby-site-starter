@@ -2,7 +2,19 @@ import fs from "node:fs";
 import path from "node:path";
 
 const root = path.resolve(import.meta.dirname, "..");
-const include = ["src", "functions/src", "public", "docs", "README.md"];
+const include = [
+  "src",
+  "functions/src",
+  "public",
+  "docs",
+  "e2e",
+  "tests-ui",
+  "tests",
+  "scripts",
+  "README.md",
+  "index.html",
+  "storage.cors.example.json",
+];
 const extensions = new Set([".ts", ".tsx", ".js", ".mjs", ".md", ".html", ".json", ".css"]);
 const files = [];
 
@@ -13,7 +25,10 @@ function walk(target) {
     files.push(target);
     return;
   }
-  for (const entry of fs.readdirSync(target)) walk(path.join(target, entry));
+  for (const entry of fs.readdirSync(target)) {
+    if (entry === "node_modules") continue;
+    walk(path.join(target, entry));
+  }
 }
 for (const target of include) walk(path.join(root, target));
 
@@ -36,7 +51,11 @@ const rules = [
 ];
 
 const hits = [];
-for (const file of files.filter((file) => extensions.has(path.extname(file)))) {
+// package-lock files are generated and very large; everything else is scanned.
+const scanned = files.filter(
+  (file) => extensions.has(path.extname(file)) && path.basename(file) !== "package-lock.json",
+);
+for (const file of scanned) {
   const content = fs.readFileSync(file, "utf8");
   for (const rule of rules)
     if (rule.pattern.test(content)) hits.push(`${path.relative(root, file)}: ${rule.label}`);

@@ -1,6 +1,5 @@
 import crypto from "node:crypto";
 import dns from "node:dns/promises";
-import net from "node:net";
 import * as cheerio from "cheerio";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { logger } from "firebase-functions";
@@ -27,8 +26,11 @@ import {
   safeEqual,
   text,
 } from "./shared";
+import { httpUrl, parsePrice, privateIp, statusFor } from "./pure";
 import {
   addGuestbookNote,
+  adminSetFavorStatus,
+  adminSettleReservation,
   claimFavor,
   markReservationPurchased,
   purchaseGiftDirectly,
@@ -38,8 +40,11 @@ import {
   submitRsvp,
 } from "./registry";
 
+export { httpUrl, parsePrice, privateIp } from "./pure";
 export {
   addGuestbookNote,
+  adminSetFavorStatus,
+  adminSettleReservation,
   claimFavor,
   markReservationPurchased,
   purchaseGiftDirectly,
@@ -84,12 +89,8 @@ export const expireReservations = onSchedule("every 30 minutes", async () => {
         const purchased = Number(gift.quantityPurchased ?? 0);
         transaction.update(itemRef, {
           quantityReserved: reserved,
-          status:
-            purchased >= wanted
-              ? "purchased"
-              : reserved + purchased >= wanted
-                ? "reserved"
-                : "available",
+          // An admin may have hidden the gift while it was reserved; keep it hidden.
+          status: gift.status === "hidden" ? "hidden" : statusFor(wanted, reserved, purchased),
           updatedAt: FieldValue.serverTimestamp(),
         });
       }
@@ -244,24 +245,6 @@ export const onRsvpCreated = onDocumentCreated(
   },
 );
 
-export function privateIp(address: string): boolean {
-  if (net.isIPv4(address)) {
-    const [a, b] = address.split(".").map(Number);
-    return (
-      a === 10 ||
-      a === 127 ||
-      a === 0 ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168)
-    );
-  }
-  const lower = address.toLowerCase();
-  return (
-    lower === "::1" || lower.startsWith("fc") || lower.startsWith("fd") || lower.startsWith("fe80:")
-  );
-}
-
 async function assertPublicUrl(url: URL): Promise<void> {
   if (!/^https?:$/.test(url.protocol) || url.username || url.password)
     throw new Error("Only public http/https URLs are supported.");
@@ -294,13 +277,16 @@ export async function fetchMetadata(rawUrl: string) {
       $(`meta[property="${name}"],meta[name="${name}"]`).first().attr("content") ?? "";
     return {
       title: text(meta("og:title") || $("title").first().text(), "Title", 240),
-      imageUrl: text(meta("og:image"), "Image URL", 1_500),
+      // Page metadata is attacker-controlled: only http(s) links may reach
+      // the registry, never javascript: or data: URLs.
+      imageUrl: text(httpUrl(meta("og:image"), url), "Image URL", 1_500),
       retailerName: text(
         meta("og:site_name") || url.hostname.replace(/^www\./, ""),
         "Retailer",
         120,
       ),
-      canonicalUrl: text(meta("og:url") || url.toString(), "Canonical URL", 1_500),
+      price: parsePrice(meta("product:price:amount") || meta("og:price:amount")),
+      canonicalUrl: text(httpUrl(meta("og:url"), url) || url.toString(), "Canonical URL", 1_500),
       description: text(meta("og:description"), "Description", 500),
     };
   }

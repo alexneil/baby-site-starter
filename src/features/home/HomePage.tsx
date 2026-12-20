@@ -1,30 +1,15 @@
 import { useMemo, useState } from "react";
 import { Field, TextArea } from "../../components/Field";
 import { Modal } from "../../components/Modal";
+import { StoredImage } from "../../components/ImagePicker";
 import { useData } from "../../data/context";
-
-function timeline(dueDate: string) {
-  const due = new Date(`${dueDate}T12:00:00`);
-  const days = Math.max(0, Math.ceil((due.getTime() - Date.now()) / 864e5));
-  const week = Math.min(40, Math.max(1, 40 - Math.ceil(days / 7)));
-  const fruitSizes: Array<[number, string]> = [
-    [8, "blueberry"],
-    [12, "lime"],
-    [16, "avocado"],
-    [20, "banana"],
-    [24, "ear of corn"],
-    [28, "eggplant"],
-    [32, "pineapple"],
-    [36, "head of romaine"],
-    [40, "watermelon"],
-  ];
-  const fruit = fruitSizes.reverse().find(([number]) => week >= number)?.[1] ?? "poppy seed";
-  return { days, week, fruit };
-}
+import { useGuestIdentity } from "../../lib/guest-identity";
+import { timeline } from "../../domain/timeline";
 
 function GuestbookForm({ onClose }: { onClose: () => void }) {
   const { adapter } = useData();
-  const [name, setName] = useState("");
+  const { identity, remember } = useGuestIdentity();
+  const [name, setName] = useState(identity?.name ?? "");
   const [body, setBody] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -34,6 +19,7 @@ function GuestbookForm({ onClose }: { onClose: () => void }) {
     setError("");
     try {
       await adapter.addGuestbookNote({ name, body });
+      remember({ name });
       onClose();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not save your note.");
@@ -77,10 +63,12 @@ export function HomePage() {
           <span className="eyebrow">{config.familyLabel} · field notes</span>
           <h1>{config.babyNickname}</h1>
           <p className="hero-subtitle">{config.subtitle}</p>
-          <div className="countdown" aria-label={`${progress.days} days until the due date`}>
-            <strong>{progress.days}</strong>
-            <span>days until the next great adventure</span>
-          </div>
+          {progress && (
+            <div className="countdown" aria-label={`${progress.days} days until the due date`}>
+              <strong>{progress.days}</strong>
+              <span>days until the next great adventure</span>
+            </div>
+          )}
           <a className="text-link" href="#this-week">
             See where we are ↓
           </a>
@@ -89,8 +77,12 @@ export function HomePage() {
 
       <section id="this-week" className="section-shell split-feature">
         <div>
-          <span className="eyebrow">week {progress.week}</span>
-          <h2>This week, about the size of a {progress.fruit}.</h2>
+          {progress && (
+            <>
+              <span className="eyebrow">week {progress.week}</span>
+              <h2>This week, about the size of a {progress.fruit}.</h2>
+            </>
+          )}
         </div>
         <p>{config.welcomeMessage}</p>
       </section>
@@ -104,6 +96,13 @@ export function HomePage() {
           {state.milestones.map((milestone, index) => (
             <article className={`timeline-card ${milestone.state}`} key={milestone.id}>
               <span className="timeline-number">{String(index + 1).padStart(2, "0")}</span>
+              {milestone.imagePath && (
+                <StoredImage
+                  className="timeline-photo"
+                  path={milestone.imagePath}
+                  alt={milestone.title}
+                />
+              )}
               <p className="eyebrow">{milestone.when}</p>
               <h3>{milestone.title}</h3>
               <p>{milestone.body}</p>

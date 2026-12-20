@@ -1,6 +1,14 @@
 {
   "indexes": [
     {
+      "collectionGroup": "registry_items",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "sortOrder", "order": "ASCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "gift_reservations",
       "queryScope": "COLLECTION",
       "fields": [
